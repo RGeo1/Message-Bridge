@@ -1,0 +1,129 @@
+"""Card rendering and outbound summaries.
+
+Everything sent to Feishu passes through `redact_text`. Permission cards never
+show file contents, diffs or command output — only a short, redacted summary.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Iterable
+
+from .redact import redact_text
+
+MAX_OPTION_LABEL = 24
+BUTTONS_PER_ROW = 3
+
+
+def summarize_tool_input(tool_name: str, tool_input: dict[str, Any], limit: int = 400) -> tuple[str, bool]:
+    """Return a short, safe description of a permission request."""
+    tool = (tool_name or "").lower()
+    if tool in {"bash", "powershell"}:
+        raw = str(tool_input.get("command") or tool_input.get("description") or "")
+    elif tool in {"write", "edit", "multiedit", "notebookedit"}:
+        raw = str(tool_input.get("file_path") or tool_input.get("path") or "")
+    elif tool in {"read", "glob", "grep"}:
+        raw = str(
+            tool_input.get("file_path")
+            or tool_input.get("pattern")
+            or tool_input.get("path")
+            or ""
+        )
+    elif tool in {"webfetch", "websearch"}:
+        raw = str(tool_input.get("url") or tool_input.get("query") or "")
+    else:
+        keys = ", ".join(sorted(tool_input.keys()))
+        raw = f"参数: {keys}" if keys else ""
+    text, changed = redact_text(raw, limit)
+    return text, changed
+
+
+def _card(title: str, template: str, body: str, buttons: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    elements: list[dict[str, Any]] = [{"tag": "markdown", "content": body}]
+    for row in _chunk(buttons or [], BUTTONS_PER_ROW):
+        elements.append({"tag": "action", "actions": row})
+    return {
+        "config": {"wide_screen_mode": True},
+        "header": {
+            "title": {"tag": "plain_text", "content": title},
+            "template": template,
+        },
+        "elements": elements,
+    }
+
+
+def _chunk(items: list[Any], size: int) -> Iterable[list[Any]]:
+    for index in range(0, len(items), size):
+        yield items[index : index + size]
+
+
+def _button(label: str, choice: str, pending_id: str, style: str = "default") -> dict[str, Any]:
+    return {
+        "tag": "button",
+        "text": {"tag": "plain_text", "content": label[:MAX_OPTION_LABEL]},
+        "type": style,
+        "value": {"pending_id": pending_id, "choice": choice},
+    }
+
+
+def permission_card(project_name: str, pending_id: str, tool_name: str, summary: str) -> dict[str, Any]:
+    body = (
+        f"**工具**: `{tool_name}`\n"
+        f"**请求**: {summary or '（无摘要）'}\n\n"
+        "允许这次调用吗？"
+    )
+    return _card(
+        f"权限请求 · {project_name}",
+        "orange",
+        body,
+        [
+            _button("允许", "allow", pending_id, "primary"),
+            _button("拒绝", "deny", pending_id, "danger"),
+        ],
+    )
+
+
+def question_card(
+    project_name: str, pending_id: str, question: str, options: list[str]
+) -> dict[str, Any]:
+    safe_question, _ = redact_text(question, 500)
+    lines = [safe_question or "（问题为空）"]
+    for index, option in enumerate(options):
+        safe_option, _ = redact_text(str(option), 200)
+        lines.append(f"{index + 1}. {safe_option}")
+    buttons = [
+        _button(str(option), f"option:{index}", pending_id, "primary" if index == 0 else "default")
+        for index, option in enumerate(options)
+    ]
+    buttons.append(_button("取消回答", "cancel", pending_id, "danger"))
+    return _card(f"需要确认 · {project_name}", "blue", "\n".join(lines), buttons)
+
+
+def plan_card(project_name: str, pending_id: str, plan_text: str) -> dict[str, Any]:
+    safe_plan, changed = redact_text(plan_text, 1200)
+    body = safe_plan or "（计划为空）"
+    if changed:
+        body += "\n\n_计划已做脱敏/截断处理。_"
+    return _card(
+        f"计划审阅 · {project_name}",
+        "blue",
+        body,
+        [
+            _button("批准", "approve", pending_id, "primary"),
+            _button("拒绝", "reject", pending_id, "danger"),
+        ],
+    )
+
+
+def status_card(project_name: str, status: str, detail: str, template: str = "grey") -> dict[str, Any]:
+    safe_detail, _ = redact_text(detail, 800)
+    body = f"**状态**: {status}\n\n{safe_detail}"
+    return _card(f"回合状态 · {project_name}", template, body)
+
+
+def done_card(project_name: str, kind: str, outcome: str, detail: str = "") -> dict[str, Any]:
+    template = "green" if outcome in {"已允许", "已批准", "已回答"} else "red"
+    safe_detail, _ = redact_text(detail, 300)
+    body = f"**{kind}**: {outcome}"
+    if safe_detail:
+        body += f"\n\n{safe_detail}"
+    return _card(f"已处理 · {project_name}", template, body)

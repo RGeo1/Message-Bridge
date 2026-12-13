@@ -1,0 +1,209 @@
+"""Feishu transport: long connection callbacks + card send/update.
+
+The ws client runs in a daemon thread. `on_action` is called from that thread
+and must return quickly; card updates are performed on a short-lived worker
+thread after the callback response is acked.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from typing import Any, Callable
+
+import lark_oapi as lark
+from lark_oapi.api.im.v1 import (
+    CreateMessageRequestBody,
+    CreateMessageRequest,
+    PatchMessageRequestBody,
+    PatchMessageRequest,
+)
+from lark_oapi.event.callback.model.p2_card_action_trigger import (
+    P2CardActionTrigger,
+    P2CardActionTriggerResponse,
+)
+
+from .config import Config
+
+ActionHandler = Callable[[dict[str, Any], str, str, str, str], dict[str, Any]]
+
+
+class FeishuTransport:
+    def __init__(self, config: Config, on_action: ActionHandler):
+        self.config = config
+        self.on_action = on_action
+        self._client = (
+            lark.Client.builder()
+            .app_id(config.app_id)
+            .app_secret(config.app_secret)
+            .build()
+        )
+        self._rest_lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+        self._ws_client: lark.ws.Client | None = None
+        self._update_lock = threading.Lock()
+        self._update_threads: list[threading.Thread] = []
+
+    # ------------------------------------------------------------- lifecycle
+
+    def start(self) -> None:
+        handler = (
+            lark.EventDispatcherHandler.builder("", "")
+            .register_p2_card_action_trigger(self._on_card_action)
+            .build()
+        )
+        self._ws_client = lark.ws.Client(
+            self.config.app_id,
+            self.config.app_secret,
+            event_handler=handler,
+            log_level=lark.LogLevel.INFO,
+        )
+        self._ws_client.on_reconnecting = lambda: print("[feishu] reconnecting…", flush=True)
+        self._ws_client.on_reconnected = lambda: print("[feishu] reconnected", flush=True)
+        self._thread = threading.Thread(
+            target=self._ws_client.start, name="feishu-ws", daemon=True
+        )
+        self._thread.start()
+
+    def stop(self) -> None:
+        # lark-oapi has no clean stop(); the ws daemon thread dies with the
+        # process. Wait for in-flight card updates so the final state is sent.
+        with self._update_lock:
+            pending = list(self._update_threads)
+        for thread in pending:
+            if thread is not threading.current_thread():
+                thread.join(timeout=5)
+        self._thread = None
+
+    # -------------------------------------------------------------- callbacks
+
+    def _on_card_action(self, data: P2CardActionTrigger) -> P2CardActionTriggerResponse:
+        event = data.event
+        operator = event.operator.open_id if event and event.operator else ""
+        value = dict(event.action.value or {}) if event and event.action else {}
+        context = event.context if event else None
+        event_id = data.header.event_id if data.header else ""
+        chat_id = context.open_chat_id if context else ""
+        message_id = context.open_message_id if context else ""
+
+        print(
+            f"[feishu] action operator={operator} msg={message_id} value={value}",
+            flush=True,
+        )
+        try:
+            result = self.on_action(value, operator or "", event_id, chat_id or "", message_id or "")
+        except Exception as exc:  # never let a bridge bug kill the ws loop
+            print(f"[feishu] action handler failed: {exc}", flush=True)
+            result = {
+                "toast": {"type": "error", "content": "bridge 处理失败"},
+                "ok": False,
+            }
+
+        toast = result.get("toast") or {"type": "info", "content": "已收到"}
+        payload: dict[str, Any] = {"toast": toast}
+
+        # Best-effort in-response card (some clients ignore it for card 1.0).
+        update = result.get("update")
+        if update:
+            payload["card"] = {"type": "raw", "data": update}
+            if message_id:
+                thread = threading.Thread(
+                    target=self._safe_update,
+                    args=(message_id, update),
+                    name="feishu-card-update",
+                    daemon=True,
+                )
+                with self._update_lock:
+                    self._update_threads.append(thread)
+                thread.start()
+
+        return P2CardActionTriggerResponse(payload)
+
+    def _safe_update(self, message_id: str, card: dict[str, Any]) -> None:
+        started = time.time()
+        try:
+            for attempt in (1, 2):
+                try:
+                    self.update_card(message_id, card)
+                    break
+                except Exception as exc:
+                    if attempt == 2:
+                        raise
+                    print(f"[feishu] card update retry: {exc}", flush=True)
+                    time.sleep(0.3)
+            print(
+                f"[feishu] card updated in {int((time.time() - started) * 1000)}ms",
+                flush=True,
+            )
+        except Exception as exc:
+            print(f"[feishu] card update failed: {exc}", flush=True)
+        finally:
+            current = threading.current_thread()
+            with self._update_lock:
+                if current in self._update_threads:
+                    self._update_threads.remove(current)
+
+    # ------------------------------------------------------------------- REST
+
+    def send_card(self, chat_id: str, card: dict[str, Any]) -> str:
+        request = (
+            CreateMessageRequest.builder()
+            .receive_id_type("chat_id")
+            .request_body(
+                CreateMessageRequestBody.builder()
+                .receive_id(chat_id)
+                .msg_type("interactive")
+                .content(json.dumps(card, ensure_ascii=False))
+                .build()
+            )
+            .build()
+        )
+        with self._rest_lock:
+            response = self._client.im.v1.message.create(request)
+        if not response.success():
+            raise RuntimeError(
+                f"发送卡片失败 code={response.code} msg={response.msg} "
+                f"log_id={response.get_log_id()}"
+            )
+        return response.data.message_id
+
+    def update_card(self, message_id: str, card: dict[str, Any]) -> None:
+        request = (
+            PatchMessageRequest.builder()
+            .message_id(message_id)
+            .request_body(
+                PatchMessageRequestBody.builder()
+                .content(json.dumps(card, ensure_ascii=False))
+                .build()
+            )
+            .build()
+        )
+        with self._rest_lock:
+            response = self._client.im.v1.message.patch(request)
+        if not response.success():
+            raise RuntimeError(
+                f"更新卡片失败 code={response.code} msg={response.msg} "
+                f"log_id={response.get_log_id()}"
+            )
+
+    def send_text(self, chat_id: str, text: str) -> None:
+        request = (
+            CreateMessageRequest.builder()
+            .receive_id_type("chat_id")
+            .request_body(
+                CreateMessageRequestBody.builder()
+                .receive_id(chat_id)
+                .msg_type("text")
+                .content(json.dumps({"text": text}, ensure_ascii=False))
+                .build()
+            )
+            .build()
+        )
+        with self._rest_lock:
+            response = self._client.im.v1.message.create(request)
+        if not response.success():
+            raise RuntimeError(
+                f"发送消息失败 code={response.code} msg={response.msg} "
+                f"log_id={response.get_log_id()}"
+            )

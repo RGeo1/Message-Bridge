@@ -1,0 +1,92 @@
+import asyncio
+import threading
+from pathlib import Path
+
+import pytest
+
+from bridge.sessions import PendingBroker, PendingStore
+
+
+def test_claim_is_first_wins_and_persists(tmp_path: Path):
+    path = tmp_path / "pending.json"
+    store = PendingStore(path)
+    pending = store.create("question", "s1", "c1", {"project": "demo"}, ttl_s=60)
+
+    first = store.claim(pending.id, "option:0", "ou_1")
+    second = store.claim(pending.id, "option:1", "ou_2")
+
+    assert first is not None
+    assert first.answer == "option:0"
+    assert second is None
+
+    reloaded = PendingStore(path)
+    saved = reloaded.get(pending.id)
+    assert saved is not None
+    assert saved.status == "claimed"
+    assert saved.answer == "option:0"
+
+
+def test_expired_pending_cannot_be_claimed(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create("permission", "s1", "c1", {}, ttl_s=-1)
+    assert store.claim(pending.id, "allow", "ou_1") is None
+    assert store.get(pending.id).status == "expired"
+
+
+def test_concurrent_claims_have_one_winner(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create("permission", "s1", "c1", {}, ttl_s=60)
+    results: list[object] = []
+    barrier = threading.Barrier(8)
+
+    def worker(index: int) -> None:
+        barrier.wait()
+        results.append(store.claim(pending.id, f"choice-{index}", f"ou_{index}"))
+
+    threads = [threading.Thread(target=worker, args=(i,)) for i in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sum(1 for item in results if item is not None) == 1
+
+
+def test_expire_open_marks_previous_process_items(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create("question", "s1", "c1", {}, ttl_s=60)
+    assert store.expire_open() == 1
+    assert store.get(pending.id).status == "expired"
+    assert store.claim(pending.id, "option:0", "ou_1") is None
+
+
+def test_broker_resolves_from_another_thread(tmp_path: Path):
+    async def scenario() -> None:
+        store = PendingStore(tmp_path / "pending.json")
+        broker = PendingBroker(store)
+        broker.bind_loop(asyncio.get_running_loop())
+        pending = broker.create("question", "s1", "c1", {}, ttl_s=60)
+
+        threading.Timer(
+            0.01, broker.resolve, args=(pending.id, "option:1", "ou_1")
+        ).start()
+
+        answer = await broker.wait(pending, timeout_s=2)
+        assert answer == "option:1"
+        assert store.get(pending.id).status == "claimed"
+
+    asyncio.run(scenario())
+
+
+def test_broker_timeout_marks_expired(tmp_path: Path):
+    async def scenario() -> None:
+        store = PendingStore(tmp_path / "pending.json")
+        broker = PendingBroker(store)
+        broker.bind_loop(asyncio.get_running_loop())
+        pending = broker.create("question", "s1", "c1", {}, ttl_s=60)
+
+        with pytest.raises(asyncio.TimeoutError):
+            await broker.wait(pending, timeout_s=0.01)
+        assert store.get(pending.id).status == "expired"
+
+    asyncio.run(scenario())

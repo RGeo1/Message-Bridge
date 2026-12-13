@@ -1,0 +1,253 @@
+"""CLI entry point: run one Claude turn under the Feishu bridge."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import atexit
+import ctypes
+import os
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from .claude_host import ClaudeHost
+from .config import Config, load_config
+from .feishu import FeishuTransport
+from .idempotency import EventDeduper
+from .router import done_card
+from .sessions import PendingBroker, PendingStore
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        process_query_limited_information = 0x1000
+        handle = ctypes.windll.kernel32.OpenProcess(
+            process_query_limited_information, False, pid
+        )
+        if handle:
+            ctypes.windll.kernel32.CloseHandle(handle)
+            return True
+        return ctypes.windll.kernel32.GetLastError() == 5  # access denied -> alive
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def acquire_single_instance_lock(state_dir: Path) -> Path:
+    state_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = state_dir / "bridge.lock"
+    if lock_path.is_file():
+        try:
+            existing = int(lock_path.read_text(encoding="utf-8").strip() or "0")
+        except (OSError, ValueError):
+            existing = 0
+        if _pid_alive(existing):
+            raise SystemExit(
+                f"另一个 bridge 正在运行 (pid={existing})；如需强制启动，先删除 {lock_path}"
+            )
+    lock_path.write_text(str(os.getpid()), encoding="utf-8")
+    atexit.register(lambda: lock_path.unlink(missing_ok=True))
+    return lock_path
+
+
+KIND_LABELS = {"permission": "权限", "question": "问题", "plan": "计划"}
+OUTCOMES = {
+    "allow": "已允许",
+    "deny": "已拒绝",
+    "approve": "已批准",
+    "reject": "已拒绝",
+    "cancel": "已取消",
+}
+
+
+def _outcome_for(pending, choice: str) -> str:
+    answer = str(pending.answer) if pending.answer is not None else choice
+    if answer.startswith("option:"):
+        return "已回答"
+    return OUTCOMES.get(answer, "已回答" if pending.kind == "question" else "已处理")
+
+
+def _done_card_for(pending):
+    kind_label = KIND_LABELS.get(pending.kind, "操作")
+    project = str(pending.payload.get("project") or "项目")
+    if pending.status == "expired":
+        return done_card(project, kind_label, "已过期")
+
+    answer = str(pending.answer or "")
+    detail = ""
+    if answer.startswith("option:"):
+        options = pending.payload.get("options") or []
+        try:
+            detail = str(options[int(answer.split(":", 1)[1])])
+        except (ValueError, IndexError):
+            detail = ""
+    outcome = _outcome_for(pending, answer)
+    return done_card(project, kind_label, outcome, detail)
+
+
+def make_action_handler(
+    config: Config, broker: PendingBroker, store: PendingStore, deduper: EventDeduper
+):
+    def handle(
+        value: dict[str, Any],
+        operator: str,
+        event_id: str,
+        chat_id: str,
+        message_id: str,
+    ) -> dict[str, Any]:
+        if operator not in config.allowed_open_ids:
+            return {
+                "ok": False,
+                "toast": {"type": "error", "content": "操作人不在白名单"},
+            }
+        pending_id = str(value.get("pending_id") or "")
+        choice = str(value.get("choice") or "")
+        if not pending_id or not choice:
+            return {
+                "ok": False,
+                "toast": {"type": "error", "content": "无效的卡片操作"},
+            }
+
+        if event_id and not deduper.check_and_add(event_id):
+            existing = store.get(pending_id)
+            if existing is not None:
+                return {
+                    "ok": True,
+                    "toast": {"type": "info", "content": "已处理"},
+                    "update": _done_card_for(existing),
+                }
+            return {"ok": True, "toast": {"type": "info", "content": "已处理"}}
+
+        pending = broker.resolve(pending_id, choice, operator)
+        if pending is None:
+            # A second tap (or a Feishu retry) must still refresh the card,
+            # otherwise the user keeps tapping an unchanged card.
+            existing = store.get(pending_id)
+            if existing is not None:
+                card = _done_card_for(existing)
+                return {
+                    "ok": True,
+                    "toast": {"type": "info", "content": "已处理"},
+                    "update": card,
+                }
+            return {
+                "ok": False,
+                "toast": {"type": "error", "content": "已过期或已处理"},
+            }
+
+        return {
+            "ok": True,
+            "toast": {"type": "success", "content": _outcome_for(pending, choice)},
+            "update": _done_card_for(pending),
+        }
+
+    return handle
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    project = Path(args.project).resolve()
+    config = load_config(project)
+    config.require_feishu()
+    config.require_operator_whitelist()
+
+    chat_id = args.chat_id or config.chat_id_for(project)
+    if not chat_id:
+        raise SystemExit(
+            f"没有为项目 {project} 配置飞书群。\n"
+            f"在 {config.config_path} 里添加：\n"
+            f'[projects."{project}"]\nchat_id = "oc_..."\n'
+            "或用 --chat-id 指定。"
+        )
+
+    acquire_single_instance_lock(config.state_dir)
+    store = PendingStore(config.state_dir / "pending.json")
+    # A previous process is gone, so its in-memory waiters are gone too.
+    store.expire_open()
+    deduper = EventDeduper(config.state_dir / "event-dedupe.json")
+    broker = PendingBroker(store)
+    transport = FeishuTransport(
+        config, make_action_handler(config, broker, store, deduper)
+    )
+
+    async def run() -> str:
+        broker.bind_loop(asyncio.get_running_loop())
+        transport.start()
+        host = ClaudeHost(config, project, chat_id, transport, store, broker)
+        try:
+            return await host.run(args.prompt, resume=args.resume)
+        except Exception as exc:
+            try:
+                from .router import status_card
+
+                await asyncio.to_thread(
+                    transport.send_card,
+                    chat_id,
+                    status_card(host.project_name, "bridge 错误", str(exc), "red"),
+                )
+            except Exception:
+                pass
+            raise
+        finally:
+            transport.stop()
+
+    try:
+        session_id = asyncio.run(run())
+    except KeyboardInterrupt:
+        print("\n已中断。", file=sys.stderr)
+        return 130
+
+    print(f"session_id={session_id or 'unknown'}")
+    print(f"state_dir={config.state_dir}")
+    return 0
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    config = load_config(args.project)
+    store = PendingStore(config.state_dir / "pending.json")
+    print(f"state_dir : {config.state_dir}")
+    print(f"config    : {config.config_path}")
+    print(f"projects  :")
+    for path, chat_id in sorted(config.project_chats.items()):
+        print(f"  {path} -> {chat_id}")
+    if config.default_chat_id:
+        print(f"default   : {config.default_chat_id}")
+    print(f"whitelist : {len(config.allowed_open_ids)} 个 open_id")
+    open_items = store.open_items()
+    print(f"pending   : {len(open_items)}")
+    for item in open_items:
+        created = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(item.created_at))
+        print(f"  {item.id[:8]} {item.kind:10} {created} session={item.session_id[:12]}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="feishu-bridge", description="Feishu Dev Bridge (C2)")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    run = sub.add_parser("run", help="运行一轮 Claude，并把 HITL 事件发到飞书")
+    run.add_argument("--project", default=".", help="项目根目录")
+    run.add_argument("--prompt", required=True, help="发给 Claude 的任务")
+    run.add_argument("--chat-id", default=None, help="覆盖项目对应的飞书群")
+    run.add_argument("--resume", default=None, help="恢复一个已有的 SDK session")
+    run.set_defaults(func=cmd_run)
+
+    status = sub.add_parser("status", help="查看配置与待决项")
+    status.add_argument("--project", default=".", help="项目根目录")
+    status.set_defaults(func=cmd_status)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

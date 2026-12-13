@@ -1,0 +1,27 @@
+from bridge.redact import redact_text
+
+
+def test_code_fence_is_removed():
+    text, changed = redact_text("看看这段：\n```python\nprint('hi')\n```\n完成")
+    assert changed is True
+    assert "print" not in text
+    assert "[代码块已省略]" in text
+
+
+def test_secret_assignment_is_redacted():
+    text, changed = redact_text("token=sk-abcdef1234567890")
+    assert changed is True
+    assert "sk-abcdef1234567890" not in text
+    assert "[已脱敏]" in text
+
+
+def test_truncation_marks_text():
+    text, changed = redact_text("x" * 50, limit=10)
+    assert changed is True
+    assert text.endswith("…（已截断）")
+
+
+def test_clean_text_is_unchanged():
+    text, changed = redact_text("继续执行 C0 验证")
+    assert text == "继续执行 C0 验证"
+    assert changed is False

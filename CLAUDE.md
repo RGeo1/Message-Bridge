@@ -1,0 +1,38 @@
+# Feishu Dev Bridge
+
+个人开发工具：把 Claude Code 的待决输入接到飞书卡片上。设计见 `docs/designs/feishu-dev-bridge.md`。
+
+## 当前阶段
+
+C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
+
+**C1 kill-gate 失败（2026-12-13）**：`claude --resume` 拒绝接管仍在运行的会话（阻塞或空闲都一样），`stop` 后 resume 会丢失待决 tool call。C1 已废弃。
+
+**C2 最小闭环已实现并跑通（2026-12-13）**：`bridge/` 使用 `claude-agent-sdk` 宿主会话；`can_use_tool` 处理权限与 `ExitPlanMode`；自定义 `mcp__bridge__ask_user` 处理问题；`AskUserQuestion` 保留并用 PreToolUse hook 重定向。问题卡/权限卡已可点选回填，卡片状态会更新。见 `docs/record/2026-12-13-c2-e2e.md`。待验证：双击去重、超时、plan review 实点、多会话、重启恢复。
+
+选定方案：飞书自建应用 + 交互卡片 + 本地桥接，传输方式确定为**长连接（WebSocket）**；HTTP 回调 + 内网穿透仅作退路。分 C0 / C1 / C2 三段落地，详见 README「方案与阶段」与 `docs/plans/2026-12-12-c0-plan.md`。
+
+## KILL 线
+
+2026-12-19 前，若「Claude 停下 → 卡片送达 → 点选 → 续跑」无法连续 10 次 < 15 秒，或卡片回调无法在无公网 IP 下到达本地进程，则降级为单向通知（Approach B）+ SSH/Remote Control 兜底。
+
+## 约束
+
+- 个人工具，不依赖 GR_Worktable 仓库的任何代码。
+- 发往飞书的内容只含：阶段、文件名/摘要、选项、会话标识；不含代码正文、diff、密钥、环境变量。
+- bridge 只监听 loopback；飞书操作人必须通过 `open_id` 白名单校验。
+- **同一个飞书应用同时只能有一个长连接客户端**；启动 bridge 前必须停止 C0 spike 等旧监听进程，否则回调会被分发到旧连接（表现为点击无反应）。
+- bridge 不可用时，Claude Code 必须能按普通交互模式继续工作。
+
+## 验证顺序
+
+1. C0：发卡片 → 点按钮 → 本地收到回调（含操作人 `open_id`）— 已完成（2026-12-13）
+2. C1：hooks 推送状态 + `claude --resume <id> -p "<answer>"` 续跑（每项目一个飞书群）
+3. C2（按需）：headless + stream-json + 权限回调
+
+## 文档
+
+- 设计：`docs/designs/feishu-dev-bridge.md`
+- C0 执行计划：`docs/plans/2026-12-12-c0-plan.md`
+- 决策：`docs/decisions/`（每项目一个飞书群，见 2026-12-13）
+- 记录：`docs/record/`（每个阶段一份，日期命名）
