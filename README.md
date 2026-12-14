@@ -36,6 +36,23 @@ tests/
 docs/      设计文档与执行记录
 ```
 
+## 安装
+
+```bash
+cd feishu-develop-bridge
+uv venv
+uv pip install -e ".[dev]"
+```
+
+或：
+
+```bash
+python -m venv .venv
+.venv\Scripts\pip install -e ".[dev]"
+```
+
+安装后可用 `.venv\Scripts\feishu-bridge.exe`（或激活 venv 后直接 `feishu-bridge`）在任意目录运行。
+
 ## 使用
 
 ```bash
