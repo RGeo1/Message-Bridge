@@ -8,7 +8,7 @@ C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.tr
 
 **C1 kill-gate 失败（2026-12-13）**：`claude --resume` 拒绝接管仍在运行的会话（阻塞或空闲都一样），`stop` 后 resume 会丢失待决 tool call。C1 已废弃。
 
-**C2 最小闭环已实现并跑通（2026-12-13）**：`bridge/` 使用 `claude-agent-sdk` 宿主会话；`can_use_tool` 处理权限与 `ExitPlanMode`；自定义 `mcp__bridge__ask_user` 处理问题；`AskUserQuestion` 保留并用 PreToolUse hook 重定向。问题卡/权限卡已可点选回填，卡片状态会更新。见 `docs/record/2026-12-13-c2-e2e.md`。待验证：双击去重、超时、plan review 实点、多会话、重启恢复。
+**C2 最小闭环已实现并跑通（2026-12-13）**：`bridge/` 使用 `claude-agent-sdk` 宿主会话；`can_use_tool` 处理权限与 `ExitPlanMode`；自定义 `mcp__bridge__ask_user` 处理问题；`AskUserQuestion` 保留并用 PreToolUse hook 重定向。问题卡/权限卡已可点选回填，卡片状态会更新。**KILL 线 10 连测通过（2026-12-14，10/10 <15s，avg 4.01s）**。见 `docs/record/2026-12-13-c2-e2e.md` 与 `docs/record/2026-12-14-kill-line-10x.md`。待验证：plan review 实点、非白名单实点、多会话、重启恢复。
 
 选定方案：飞书自建应用 + 交互卡片 + 本地桥接，传输方式确定为**长连接（WebSocket）**；HTTP 回调 + 内网穿透仅作退路。分 C0 / C1 / C2 三段落地，详见 README「方案与阶段」与 `docs/plans/2026-12-12-c0-plan.md`。
 

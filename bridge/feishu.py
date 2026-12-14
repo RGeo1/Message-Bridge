@@ -88,7 +88,8 @@ class FeishuTransport:
         message_id = context.open_message_id if context else ""
 
         print(
-            f"[feishu] action operator={operator} msg={message_id} value={value}",
+            f"[feishu] action ts={time.time():.3f} operator={operator} "
+            f"msg={message_id} value={value}",
             flush=True,
         )
         try:
