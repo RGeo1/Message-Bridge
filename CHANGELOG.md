@@ -1,0 +1,47 @@
+# Changelog
+
+All notable changes to this project are documented here.
+
+## [0.1.0] — 2026-12-14
+
+First usable release: Claude Code HITL over Feishu cards.
+
+### Added
+
+- Feishu self-built app + long-connection transport (`card.action.trigger`).
+- Claude Code host via `claude-agent-sdk`; no `--resume` takeover of running sessions.
+- Permission cards (allow/deny) through `can_use_tool`.
+- `ask_user` cards:
+  - single select;
+  - multi select (toggle + submit);
+  - free text (form input + submit);
+  - single + text (pick + text + submit);
+  - multi + text (toggle + text + submit).
+- Plan review cards through `ExitPlanMode` (approve / reject, revise on reject).
+- Multi-session `serve` with loopback control API (`start` / `sessions` / `stop`).
+- Per-project Feishu group routing (`project root -> chat_id`).
+- Local progress views: `events` and `watch`.
+- Optional Windows autostart: `autostart on|off|status` (default off).
+- Editable install and `feishu-bridge` console script.
+
+### Security
+
+- `open_id` whitelist; state config wins over a stale project `.env`.
+- Loopback-only bridge and control server; control token in the state directory.
+- Outbound redaction: code fences, secrets, truncation; permission cards never show file contents.
+- Single-instance lock created atomically.
+- Pending records are claimed atomically; event-id dedupe; restart marks stale pending expired.
+
+### Tests
+
+- 51 pytest tests.
+- C0 callback feasibility, C1 kill-gate, C2 kill-gate records.
+- KILL line: 10/10 card round-trips < 15s (avg 4.01s).
+- Full regression matrix: 5 ask_user modes, permission allow/deny, plan reject/revise/approve.
+- Two-group routing, multi-session, timeout, double-click and restart behavior verified.
+
+### Notes
+
+- Personal tool; Windows is the primary target.
+- One long-connection client per Feishu app — stop C0 spike/old listeners before `serve`.
+- One question per `ask_user`; multi-question cards are not implemented.

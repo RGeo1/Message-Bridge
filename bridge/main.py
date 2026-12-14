@@ -1,0 +1,719 @@
+"""CLI entry point: run one Claude turn under the Feishu bridge."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import atexit
+import ctypes
+import json
+import os
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from .claude_host import ClaudeHost
+from .config import Config, load_config
+from .control import ControlServer, request as control_request
+from .feishu import FeishuTransport
+from .idempotency import EventDeduper
+from .router import (
+    done_card,
+    multi_card,
+    multi_text_card,
+    single_text_card,
+    text_card,
+)
+from .session_manager import SessionManager
+from .sessions import PendingBroker, PendingStore
+from .view import format_event, format_sessions, read_recent_events
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        process_query_limited_information = 0x1000
+        handle = ctypes.windll.kernel32.OpenProcess(
+            process_query_limited_information, False, pid
+        )
+        if handle:
+            ctypes.windll.kernel32.CloseHandle(handle)
+            return True
+        return ctypes.windll.kernel32.GetLastError() == 5  # access denied -> alive
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def _create_lock_exclusive(lock_path: Path) -> bool:
+    try:
+        fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return False
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(str(os.getpid()))
+    return True
+
+
+def acquire_single_instance_lock(state_dir: Path) -> Path:
+    state_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = state_dir / "bridge.lock"
+    for _attempt in (1, 2):
+        if _create_lock_exclusive(lock_path):
+            atexit.register(lambda: lock_path.unlink(missing_ok=True))
+            return lock_path
+        try:
+            existing = int(lock_path.read_text(encoding="utf-8").strip() or "0")
+        except (OSError, ValueError):
+            existing = 0
+        if _pid_alive(existing):
+            raise SystemExit(
+                f"另一个 bridge 正在运行 (pid={existing})；如需强制启动，先删除 {lock_path}"
+            )
+        # Stale lock from a dead process: remove and retry once.
+        try:
+            lock_path.unlink()
+        except FileNotFoundError:
+            pass
+    raise SystemExit(f"无法获取单实例锁: {lock_path}")
+
+
+KIND_LABELS = {"permission": "权限", "question": "问题", "plan": "计划"}
+OUTCOMES = {
+    "allow": "已允许",
+    "deny": "已拒绝",
+    "approve": "已批准",
+    "reject": "已拒绝",
+    "cancel": "已取消",
+}
+
+
+def _outcome_for(pending, choice: str) -> str:
+    answer = str(pending.answer) if pending.answer is not None else choice
+    if answer.startswith(
+        ("option:", "multi:", "multi_text:", "single_text:", "text:")
+    ):
+        return "已回答"
+    return OUTCOMES.get(answer, "已回答" if pending.kind == "question" else "已处理")
+
+
+def _selected_texts(pending, indices: list[int]) -> str:
+    options = pending.payload.get("options") or []
+    texts = []
+    for index in indices:
+        if 0 <= index < len(options):
+            texts.append(str(options[index]))
+    return "、".join(texts)
+
+
+def _done_card_for(pending):
+    kind_label = KIND_LABELS.get(pending.kind, "操作")
+    project = str(pending.payload.get("project") or "项目")
+    if pending.status == "expired":
+        return done_card(project, kind_label, "已过期")
+
+    answer = str(pending.answer or "")
+    detail = ""
+    if answer.startswith("option:"):
+        options = pending.payload.get("options") or []
+        try:
+            detail = str(options[int(answer.split(":", 1)[1])])
+        except (ValueError, IndexError):
+            detail = ""
+    elif answer.startswith("multi:"):
+        raw = answer.split(":", 1)[1]
+        indices = [int(item) for item in raw.split(",") if item.strip().isdigit()]
+        detail = _selected_texts(pending, indices)
+    elif answer.startswith("multi_text:"):
+        try:
+            data = json.loads(answer.split(":", 1)[1])
+        except (ValueError, TypeError):
+            data = {}
+        selected = [
+            int(item)
+            for item in (data.get("selected") or [])
+            if str(item).isdigit()
+        ]
+        texts = _selected_texts(pending, selected)
+        text = str(data.get("text") or "")
+        parts = []
+        if texts:
+            parts.append(f"选项: {texts}")
+        if text:
+            parts.append(f"补充: {text}")
+        detail = "；".join(parts)
+    elif answer.startswith("single_text:"):
+        try:
+            data = json.loads(answer.split(":", 1)[1])
+        except (ValueError, TypeError):
+            data = {}
+        options = pending.payload.get("options") or []
+        selected = data.get("selected")
+        text = str(data.get("text") or "")
+        parts = []
+        if isinstance(selected, int) and 0 <= selected < len(options):
+            parts.append(f"选项: {options[selected]}")
+        if text:
+            parts.append(f"补充: {text}")
+        detail = "；".join(parts)
+    elif answer.startswith("text:"):
+        detail = answer.split(":", 1)[1]
+    outcome = _outcome_for(pending, answer)
+    return done_card(project, kind_label, outcome, detail)
+
+
+def _card_for(pending):
+    """Render the current state of a pending item (open or resolved)."""
+    project = str(pending.payload.get("project") or "项目")
+    if pending.status == "open" and pending.kind == "multi":
+        return multi_card(
+            project,
+            pending.id,
+            str(pending.payload.get("question") or ""),
+            list(pending.payload.get("options") or []),
+            list(pending.payload.get("selected") or []),
+        )
+    if pending.status == "open" and pending.kind == "multi_text":
+        return multi_text_card(
+            project,
+            pending.id,
+            str(pending.payload.get("question") or ""),
+            list(pending.payload.get("options") or []),
+            list(pending.payload.get("selected") or []),
+        )
+    if pending.status == "open" and pending.kind == "single_text":
+        return single_text_card(
+            project,
+            pending.id,
+            str(pending.payload.get("question") or ""),
+            list(pending.payload.get("options") or []),
+            selected=pending.payload.get("selected"),
+        )
+    if pending.status == "open" and pending.kind == "text":
+        return text_card(
+            project,
+            pending.id,
+            str(pending.payload.get("question") or ""),
+        )
+    return _done_card_for(pending)
+
+
+def make_action_handler(
+    config: Config, broker: PendingBroker, store: PendingStore, deduper: EventDeduper
+):
+    def handle(
+        value: dict[str, Any],
+        operator: str,
+        event_id: str,
+        chat_id: str,
+        message_id: str,
+        action_payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        action_payload = action_payload or {}
+        if operator not in config.allowed_open_ids:
+            return {
+                "ok": False,
+                "toast": {"type": "error", "content": "操作人不在白名单"},
+            }
+        pending_id = str(value.get("pending_id") or "")
+        choice = str(value.get("choice") or "")
+        if not pending_id or not choice:
+            return {
+                "ok": False,
+                "toast": {"type": "error", "content": "无效的卡片操作"},
+            }
+
+        if event_id and not deduper.check_and_add(event_id):
+            existing = store.get(pending_id)
+            if existing is not None:
+                return {
+                    "ok": True,
+                    "toast": {"type": "info", "content": "已处理"},
+                    "update": _card_for(existing),
+                }
+            return {"ok": True, "toast": {"type": "info", "content": "已处理"}}
+
+        existing = store.get(pending_id)
+        if existing is not None and existing.status == "open":
+            if existing.kind in {"multi", "multi_text"} and choice.startswith("toggle:"):
+                try:
+                    index = int(choice.split(":", 1)[1])
+                except ValueError:
+                    index = -1
+                toggled = store.toggle(pending_id, index)
+                if toggled is None:
+                    return {
+                        "ok": False,
+                        "toast": {"type": "error", "content": "选项无效或已过期"},
+                        "update": _card_for(existing),
+                    }
+                return {
+                    "ok": True,
+                    "toast": {"type": "info", "content": "已选择"},
+                    "update": _card_for(toggled),
+                }
+
+            if existing.kind in {"multi", "multi_text"} and choice == "submit":
+                selected = list(existing.payload.get("selected") or [])
+                if existing.kind == "multi_text":
+                    form_value = action_payload.get("form_value") or {}
+                    text = str(
+                        form_value.get("answer")
+                        or action_payload.get("input_value")
+                        or ""
+                    ).strip()
+                    if not selected and not text:
+                        return {
+                            "ok": False,
+                            "toast": {
+                                "type": "error",
+                                "content": "至少选择一个或输入内容",
+                            },
+                            "update": multi_text_card(
+                                str(existing.payload.get("project") or "项目"),
+                                pending_id,
+                                str(existing.payload.get("question") or ""),
+                                list(existing.payload.get("options") or []),
+                                selected,
+                                error="至少选择一个或输入内容",
+                            ),
+                        }
+                    answer = "multi_text:" + json.dumps(
+                        {"selected": selected, "text": text}, ensure_ascii=False
+                    )
+                else:
+                    if not selected:
+                        return {
+                            "ok": False,
+                            "toast": {"type": "error", "content": "至少选择一个"},
+                            "update": multi_card(
+                                str(existing.payload.get("project") or "项目"),
+                                pending_id,
+                                str(existing.payload.get("question") or ""),
+                                list(existing.payload.get("options") or []),
+                                [],
+                                error="至少选择一个",
+                            ),
+                        }
+                    answer = "multi:" + ",".join(str(index) for index in selected)
+                pending = broker.resolve(pending_id, answer, operator)
+                if pending is not None:
+                    return {
+                        "ok": True,
+                        "toast": {"type": "success", "content": "已回答"},
+                        "update": _done_card_for(pending),
+                    }
+
+            if existing.kind == "single_text" and choice.startswith("pick:"):
+                try:
+                    index = int(choice.split(":", 1)[1])
+                except ValueError:
+                    index = -1
+                picked = store.select_one(pending_id, index)
+                if picked is None:
+                    return {
+                        "ok": False,
+                        "toast": {"type": "error", "content": "选项无效或已过期"},
+                        "update": _card_for(existing),
+                    }
+                return {
+                    "ok": True,
+                    "toast": {"type": "info", "content": "已选择"},
+                    "update": _card_for(picked),
+                }
+
+            if existing.kind == "single_text" and choice == "submit":
+                selected = existing.payload.get("selected")
+                form_value = action_payload.get("form_value") or {}
+                text = str(
+                    form_value.get("answer")
+                    or action_payload.get("input_value")
+                    or ""
+                ).strip()
+                if selected is None and not text:
+                    return {
+                        "ok": False,
+                        "toast": {
+                            "type": "error",
+                            "content": "请选择一个选项或输入内容",
+                        },
+                        "update": single_text_card(
+                            str(existing.payload.get("project") or "项目"),
+                            pending_id,
+                            str(existing.payload.get("question") or ""),
+                            list(existing.payload.get("options") or []),
+                            selected=selected,
+                            error="请选择一个选项或输入内容",
+                        ),
+                    }
+                answer = "single_text:" + json.dumps(
+                    {"selected": selected, "text": text}, ensure_ascii=False
+                )
+                pending = broker.resolve(pending_id, answer, operator)
+                if pending is not None:
+                    return {
+                        "ok": True,
+                        "toast": {"type": "success", "content": "已回答"},
+                        "update": _done_card_for(pending),
+                    }
+
+            if existing.kind == "text" and choice == "submit_text":
+                form_value = action_payload.get("form_value") or {}
+                text = str(
+                    form_value.get("answer")
+                    or action_payload.get("input_value")
+                    or ""
+                ).strip()
+                if not text:
+                    project_name = str(existing.payload.get("project") or "项目")
+                    question = str(existing.payload.get("question") or "")
+                    if existing.kind == "single_text":
+                        card = text_card(
+                            project_name, pending_id, question, error="请输入内容"
+                        )
+                    else:
+                        card = text_card(
+                            project_name, pending_id, question, error="请输入内容"
+                        )
+                    return {
+                        "ok": False,
+                        "toast": {"type": "error", "content": "请输入内容"},
+                        "update": card,
+                    }
+                pending = broker.resolve(pending_id, "text:" + text, operator)
+                if pending is not None:
+                    return {
+                        "ok": True,
+                        "toast": {"type": "success", "content": "已回答"},
+                        "update": _done_card_for(pending),
+                    }
+
+        pending = broker.resolve(pending_id, choice, operator)
+        if pending is None:
+            existing = store.get(pending_id)
+            if existing is not None:
+                return {
+                    "ok": True,
+                    "toast": {"type": "info", "content": "已处理"},
+                    "update": _card_for(existing),
+                }
+            return {
+                "ok": False,
+                "toast": {"type": "error", "content": "已过期或已处理"},
+            }
+
+        return {
+            "ok": True,
+            "toast": {"type": "success", "content": _outcome_for(pending, choice)},
+            "update": _done_card_for(pending),
+        }
+
+    return handle
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    project = Path(args.project).resolve()
+    config = load_config(project)
+    config.require_feishu()
+    config.require_operator_whitelist()
+
+    chat_id = args.chat_id or config.chat_id_for(project)
+    if not chat_id:
+        raise SystemExit(
+            f"没有为项目 {project} 配置飞书群。\n"
+            f"在 {config.config_path} 里添加：\n"
+            f'[projects."{project}"]\nchat_id = "oc_..."\n'
+            "或用 --chat-id 指定。"
+        )
+
+    acquire_single_instance_lock(config.state_dir)
+    store = PendingStore(config.state_dir / "pending.json")
+    # A previous process is gone, so its in-memory waiters are gone too.
+    store.expire_open()
+    deduper = EventDeduper(config.state_dir / "event-dedupe.json")
+    broker = PendingBroker(store)
+    transport = FeishuTransport(
+        config, make_action_handler(config, broker, store, deduper)
+    )
+
+    async def run() -> str:
+        broker.bind_loop(asyncio.get_running_loop())
+        transport.start()
+        host = ClaudeHost(
+            config,
+            project,
+            chat_id,
+            transport,
+            store,
+            broker,
+            permission_mode=args.permission_mode,
+        )
+        try:
+            return await host.run(args.prompt, resume=args.resume)
+        except Exception as exc:
+            try:
+                from .router import status_card
+
+                await asyncio.to_thread(
+                    transport.send_card,
+                    chat_id,
+                    status_card(host.project_name, "bridge 错误", str(exc), "red"),
+                )
+            except Exception:
+                pass
+            raise
+        finally:
+            transport.stop()
+
+    try:
+        session_id = asyncio.run(run())
+    except KeyboardInterrupt:
+        print("\n已中断。", file=sys.stderr)
+        return 130
+
+    print(f"session_id={session_id or 'unknown'}")
+    print(f"state_dir={config.state_dir}")
+    return 0
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    config = load_config(Path.cwd())
+    config.require_feishu()
+    config.require_operator_whitelist()
+
+    acquire_single_instance_lock(config.state_dir)
+    store = PendingStore(config.state_dir / "pending.json")
+    store.expire_open()
+    deduper = EventDeduper(config.state_dir / "event-dedupe.json")
+    broker = PendingBroker(store)
+    transport = FeishuTransport(
+        config, make_action_handler(config, broker, store, deduper)
+    )
+    manager = SessionManager(config, transport, store, broker)
+    control: ControlServer | None = None
+
+    async def run() -> None:
+        nonlocal control
+        loop = asyncio.get_running_loop()
+        stop_event = asyncio.Event()
+        broker.bind_loop(loop)
+        manager.bind_loop(loop)
+        transport.start()
+        control = ControlServer(
+            config.state_dir,
+            config,
+            manager,
+            port=args.port,
+            on_shutdown=lambda: loop.call_soon_threadsafe(stop_event.set),
+        )
+        port = control.start()
+        print(f"bridge serve 已启动")
+        print(f"  control   : http://127.0.0.1:{port}")
+        print(f"  state_dir : {config.state_dir}")
+        print("  Ctrl+C 或 `bridge.main stop` 停止")
+        try:
+            await stop_event.wait()
+        finally:
+            control.stop()
+            manager.shutdown()
+            transport.stop()
+
+    try:
+        asyncio.run(run())
+    except KeyboardInterrupt:
+        print("\n已停止。", file=sys.stderr)
+    return 0
+
+
+def cmd_start(args: argparse.Namespace) -> int:
+    config = load_config(args.project)
+    payload = {
+        "project": str(Path(args.project).resolve()),
+        "prompt": args.prompt,
+        "permission_mode": args.permission_mode,
+    }
+    status, body = control_request(config.state_dir, "POST", "/sessions", payload)
+    if status == 0:
+        print(body.get("error", "控制端口不可达"), file=sys.stderr)
+        return 1
+    print(json.dumps(body, ensure_ascii=False, indent=2))
+    return 0 if 200 <= status < 300 else 1
+
+
+def cmd_stop(args: argparse.Namespace) -> int:
+    config = load_config(args.project)
+    status, body = control_request(config.state_dir, "POST", "/shutdown", {})
+    if status == 0:
+        print(body.get("error", "控制端口不可达"), file=sys.stderr)
+        return 1
+    print(json.dumps(body, ensure_ascii=False))
+    return 0 if 200 <= status < 300 else 1
+
+
+def cmd_sessions(args: argparse.Namespace) -> int:
+    config = load_config(args.project)
+    status, body = control_request(config.state_dir, "GET", "/sessions")
+    if status == 0:
+        print(body.get("error", "控制端口不可达"), file=sys.stderr)
+        return 1
+    if status != 200:
+        print(body.get("error", f"HTTP {status}"), file=sys.stderr)
+        return 1
+    sessions = body.get("sessions") or []
+    if not sessions:
+        print("没有会话。")
+        return 0
+    for item in sessions:
+        session = item.get("session_id") or "-"
+        print(
+            f"{item['id'][:8]}  {item['state']:7}  {item['display_name']}"
+            f"  session={session[:8]}"
+        )
+    return 0
+
+
+def cmd_autostart(args: argparse.Namespace) -> int:
+    from . import autostart
+
+    if args.action == "on":
+        result = autostart.enable(Path(args.project), port=args.port)
+    elif args.action == "off":
+        result = autostart.disable()
+    else:
+        result = autostart.status()
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_events(args: argparse.Namespace) -> int:
+    config = load_config(args.project)
+    events = read_recent_events(config.state_dir, args.limit, args.session)
+    if not events:
+        print("没有事件。")
+        return 0
+    for event in events:
+        print(format_event(event))
+    return 0
+
+
+def cmd_watch(args: argparse.Namespace) -> int:
+    config = load_config(args.project)
+    interval = max(0.5, float(args.interval))
+    try:
+        while True:
+            status, body = control_request(config.state_dir, "GET", "/sessions")
+            sessions = body.get("sessions") if status == 200 else []
+            events = read_recent_events(config.state_dir, args.events)
+            print("\033[2J\033[H", end="")
+            print(
+                f"Feishu Bridge — {time.strftime('%Y-%m-%d %H:%M:%S')}"
+                "  (Ctrl+C 退出)"
+            )
+            if status == 200:
+                print(format_sessions(sessions or []))
+            else:
+                print(f"serve 未运行：{body.get('error', '不可达')}")
+            print("\n最近事件：")
+            for event in events:
+                print(format_event(event))
+            time.sleep(interval)
+    except KeyboardInterrupt:
+        print("\n退出。")
+    return 0
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    config = load_config(args.project)
+    store = PendingStore(config.state_dir / "pending.json")
+    print(f"state_dir : {config.state_dir}")
+    print(f"config    : {config.config_path}")
+    print(f"projects  :")
+    for path, chat_id in sorted(config.project_chats.items()):
+        print(f"  {path} -> {chat_id}")
+    if config.default_chat_id:
+        print(f"default   : {config.default_chat_id}")
+    print(f"whitelist : {len(config.allowed_open_ids)} 个 open_id")
+    open_items = store.open_items()
+    print(f"pending   : {len(open_items)}")
+    for item in open_items:
+        created = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(item.created_at))
+        print(f"  {item.id[:8]} {item.kind:10} {created} session={item.session_id[:12]}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="feishu-bridge", description="Feishu Dev Bridge (C2)")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    run = sub.add_parser("run", help="运行一轮 Claude，并把 HITL 事件发到飞书")
+    run.add_argument("--project", default=".", help="项目根目录")
+    run.add_argument("--prompt", required=True, help="发给 Claude 的任务")
+    run.add_argument("--chat-id", default=None, help="覆盖项目对应的飞书群")
+    run.add_argument("--resume", default=None, help="恢复一个已有的 SDK session")
+    run.add_argument(
+        "--permission-mode",
+        default="default",
+        choices=["default", "plan", "acceptEdits", "bypassPermissions", "dontAsk", "auto"],
+        help="Claude 权限模式（plan 用于计划审阅）",
+    )
+    run.set_defaults(func=cmd_run)
+
+    serve = sub.add_parser("serve", help="常驻：一个飞书连接，托管多个 Claude 会话")
+    serve.add_argument("--port", type=int, default=8765, help="控制端口（仅 loopback）")
+    serve.set_defaults(func=cmd_serve)
+
+    start = sub.add_parser("start", help="向 serve 提交一个新的 Claude 会话")
+    start.add_argument("--project", default=".", help="项目根目录")
+    start.add_argument("--prompt", required=True, help="发给 Claude 的任务")
+    start.add_argument(
+        "--permission-mode",
+        default="default",
+        choices=["default", "plan", "acceptEdits", "bypassPermissions", "dontAsk", "auto"],
+        help="Claude 权限模式（plan 用于计划审阅）",
+    )
+    start.set_defaults(func=cmd_start)
+
+    sessions = sub.add_parser("sessions", help="列出 serve 中的会话")
+    sessions.add_argument("--project", default=".", help="项目根目录")
+    sessions.set_defaults(func=cmd_sessions)
+
+    stop = sub.add_parser("stop", help="停止 serve 进程")
+    stop.add_argument("--project", default=".", help="项目根目录")
+    stop.set_defaults(func=cmd_stop)
+
+    autostart = sub.add_parser("autostart", help="开机自启：on / off / status")
+    autostart.add_argument("action", choices=["on", "off", "status"])
+    autostart.add_argument("--project", default=".", help="项目根目录（on 时使用）")
+    autostart.add_argument("--port", type=int, default=8765, help="serve 控制端口")
+    autostart.set_defaults(func=cmd_autostart)
+
+    events = sub.add_parser("events", help="查看最近事件")
+    events.add_argument("--project", default=".", help="项目根目录")
+    events.add_argument("--limit", type=int, default=30)
+    events.add_argument("--session", default=None, help="只看某个 session_id")
+    events.set_defaults(func=cmd_events)
+
+    watch = sub.add_parser("watch", help="终端实时查看会话与事件")
+    watch.add_argument("--project", default=".", help="项目根目录")
+    watch.add_argument("--interval", type=float, default=1.0, help="刷新间隔（秒）")
+    watch.add_argument("--events", type=int, default=15, help="显示最近事件条数")
+    watch.set_defaults(func=cmd_watch)
+
+    status = sub.add_parser("status", help="查看配置与待决项")
+    status.add_argument("--project", default=".", help="项目根目录")
+    status.set_defaults(func=cmd_status)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

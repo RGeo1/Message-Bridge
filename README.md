@@ -1,2 +1,134 @@
-# Message-Bridge
-Project - Bridge - IM
+# Feishu Dev Bridge
+
+个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
+
+**状态**：C2 最小闭环已跑通（2026-12-13），KILL 线 10 连测通过（2026-12-14，10/10 <15s），plan review 实点通过（2026-12-14）。SDK 宿主会话 + `can_use_tool` 权限卡片 + 自定义 `ask_user` 问题卡片；问题卡/权限卡/计划卡可点选并回填，卡片状态会更新。记录见 `docs/record/2026-12-13-c2-e2e.md`、`docs/record/2026-12-14-kill-line-10x.md`、`docs/record/2026-12-14-plan-review.md`；C1 的 `--resume` 机制已废弃（`docs/record/2026-12-13-c1-killgate.md`）。
+
+## 目标
+
+- Claude 停下等输入时（权限、选项、计划审阅），手机收到飞书卡片
+- 在卡片上点选后，Claude 自动续跑
+- 只发摘要、文件名、选项；不发代码正文、diff、密钥
+- bridge 故障时退化为普通交互式开发，不阻塞本机使用
+
+## 方案与阶段
+
+选定方案：飞书自建应用 + 交互卡片 + 本地桥接（设计文档 Approach C），分三段落地，每段可独立使用、可随时停。
+
+- **C0 · 可行性 spike（0.5 天）**：✅ **已完成（2026-12-13，PASS）**。验证了 ① 能发 interactive card；② 长连接能收到按钮回调；③ 回调含操作人 `open_id`。传输方式确定为**长连接（WebSocket）**：免公网 IP、不暴露本地端口；HTTP 回调 + 内网穿透仅作退路。计划见 `docs/plans/2026-12-12-c0-plan.md`，记录见 `docs/record/2026-12-13-c0.md`。
+- **C1 · 通知 + 续跑（1–1.5 天）**：hooks 推送状态卡；Claude 待决时写 `pending-question.json` 并结束回合；卡片按钮即选项，点击后 bridge 执行 `claude --resume <session-id> -p "<answer>" --bg`。**每个项目对应一个飞书群**，bridge 维护「项目根路径 → `chat_id`」映射（见 `docs/decisions/2026-12-13-project-per-group.md`）。⚠️ **2026-12-13 kill-gate 失败**：`--resume` 不能接管运行中的会话，C1 原机制不成立，见 `docs/record/2026-12-13-c1-killgate.md`。
+- **C2 · 流式/权限桥（2–3 天，已选定并验证）**：bridge 用 `claude-agent-sdk` 宿主 Claude 会话；`can_use_tool` 把权限请求转成卡片；自定义 `mcp__bridge__ask_user` 把问题转成卡片；stream-json 输出事件。2026-12-13 kill-gate 通过，见 `docs/record/2026-12-13-c2-killgate.md` 与 ADR `docs/decisions/2026-12-13-c2-stream-json.md`。
+
+## 约束
+
+- 个人工具，不依赖 GR_Worktable 仓库的任何代码
+- 发往飞书的内容只含：阶段、文件名/摘要、选项、会话标识；不含代码正文、diff、密钥、环境变量
+- bridge 只监听 loopback；飞书操作人必须通过 `open_id` 白名单校验
+- **同一个飞书应用同时只能有一个长连接客户端**；启动 bridge 前必须停止 C0 spike 等旧监听进程，否则回调会被分发到旧连接
+- bridge 不可用时，Claude Code 必须能按普通交互模式继续工作
+
+## 结构
+
+```
+bridge/    本地 daemon：飞书长连接 + SDK 会话宿主 + 控制面
+hooks/     （C1 遗留占位；C2 不再使用 hooks）
+tests/
+docs/      设计文档与执行记录
+```
+
+## 安装
+
+```bash
+cd feishu-develop-bridge
+uv venv
+uv pip install -e ".[dev]"
+```
+
+或：
+
+```bash
+python -m venv .venv
+.venv\Scripts\pip install -e ".[dev]"
+```
+
+安装后可用 `.venv\Scripts\feishu-bridge.exe`（或激活 venv 后直接 `feishu-bridge`）在任意目录运行。
+
+## 使用
+
+```bash
+# 常驻：一个飞书长连接，托管多个 Claude 会话
+python -m bridge.main serve
+
+# 另开终端：提交会话 / 查看 / 停止
+python -m bridge.main start --project . --prompt "实现 X"
+python -m bridge.main sessions
+python -m bridge.main stop
+
+# 本地进度（headless 时看会话与事件）
+python -m bridge.main events --limit 30
+python -m bridge.main watch
+
+# 单轮（不开 serve）
+python -m bridge.main run --project . --prompt "实现 X"
+
+# 可选：开机自启（默认关闭）
+python -m bridge.main autostart on --project .
+python -m bridge.main autostart status
+python -m bridge.main autostart off
+```
+
+配置在 `%LOCALAPPDATA%\feishu-dev-bridge\config.toml`（项目根 → 群、白名单、超时）；状态与 pending 也在同一目录。
+
+### 卡片类型
+
+- **权限卡**：允许 / 拒绝
+- **单选问题卡**：模型给出的选项，点一个即回填
+- **多选问题卡**：选项 toggle + 提交，可多选
+- **单选+文本**：选项单选 + 输入补充 + 点「提交」时一起回填（点选项不会立即提交）
+- **多选+文本**：toggle 多个选项，可再补充文本，一起提交
+- **自由文本卡**：输入框 + 提交
+- **计划卡**：批准 / 拒绝
+
+### 新增项目
+
+1. **建群并拉机器人**：为项目建一个飞书群，把机器人拉进去。
+2. **拿 `chat_id`**（在 bridge 仓库目录执行，只调 REST，不会和 serve 抢长连接）：
+
+   ```bash
+   .venv\Scripts\python.exe scripts\c0_spike.py chats
+   ```
+
+3. **加映射**到 `%LOCALAPPDATA%\feishu-dev-bridge\config.toml`：
+
+   ```toml
+   [projects.'E:\项目\Python项目\新项目']
+   chat_id = "oc_xxxxxxxx"
+   ```
+
+4. **确保 serve 在跑**（没跑就启动，或开启 `autostart on`）。
+5. **提交会话**：
+
+   ```bash
+   .venv\Scripts\python.exe -m bridge.main start ^
+     --project "E:\项目\Python项目\新项目" ^
+     --prompt "先读 README，然后实现 X"
+   ```
+
+新项目**不需要** `.env`、hooks 或 bridge 代码；白名单是全局的。同一个飞书应用只能有一个 `serve`，不要为新项目再起一个。
+
+## 文档
+
+- 设计：`docs/designs/feishu-dev-bridge.md`（DRAFT，2026-12-12 由 /office-hours 生成）
+- C0 执行计划：`docs/plans/2026-12-12-c0-plan.md`
+- 决策：`docs/decisions/`（每个决策一份，日期命名）
+- 记录：`docs/record/`（每个阶段一份，日期命名）
+
+## 验收与 KILL 线
+
+- 成功标准：卡片含 2–3 个选项，点选后 Claude 在 15 秒内继续执行；从停下到手机收到卡片 ≤ 10 秒；连续 10 次往返无丢单、无重复执行。
+- KILL 线：**2026-12-19** 前若「停下 → 卡片送达 → 点选 → 续跑」无法连续 10 次 < 15 秒，或卡片回调无法在无公网 IP 下到达本地进程，则降级为单向通知（Approach B）+ SSH/Remote Control 兜底。
+
+## 开发前
+
+1. 先跑 C0：创建飞书自建应用，验证「发卡片 → 手机点按钮 → 本地收到回调」
+2. C0 不通过，不写 bridge 代码

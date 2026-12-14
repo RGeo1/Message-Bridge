@@ -1,0 +1,167 @@
+"""Run multiple Claude sessions inside one bridge process.
+
+The Feishu transport and pending store are shared; each session gets its own
+ClaudeHost (SDK client) and display label. Pending ids are unique, so a card
+click always resolves the session that created it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from .claude_host import ClaudeHost
+from .config import Config
+from .feishu import FeishuTransport
+from .sessions import PendingBroker, PendingStore
+
+PERMISSION_MODES = {
+    "default",
+    "plan",
+    "acceptEdits",
+    "bypassPermissions",
+    "dontAsk",
+    "auto",
+}
+
+
+def validate_permission_mode(mode: str) -> str:
+    if mode not in PERMISSION_MODES:
+        raise ValueError(f"unsupported permission_mode: {mode}")
+    return mode
+
+
+@dataclass
+class SessionRecord:
+    id: str
+    project: str
+    chat_id: str
+    permission_mode: str
+    display_name: str
+    started_at: float = field(default_factory=time.time)
+    session_id: str = ""
+    state: str = "running"  # running | done | error
+    error: str = ""
+    task: asyncio.Task | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "project": self.project,
+            "chat_id": self.chat_id,
+            "permission_mode": self.permission_mode,
+            "display_name": self.display_name,
+            "started_at": self.started_at,
+            "session_id": self.session_id,
+            "state": self.state,
+            "error": self.error,
+        }
+
+
+class SessionManager:
+    MAX_RECORDS = 50
+
+    def __init__(
+        self, config: Config, transport: FeishuTransport, store: PendingStore, broker: PendingBroker
+    ):
+        self.config = config
+        self.transport = transport
+        self.store = store
+        self.broker = broker
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self._lock = threading.RLock()
+        self._records: dict[str, SessionRecord] = {}
+
+    def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
+        self.loop = loop
+
+    def submit(self, project: str, prompt: str, permission_mode: str = "default") -> dict[str, Any]:
+        """Thread-safe entry point used by the loopback control server."""
+        if self.loop is None:
+            raise RuntimeError("SessionManager.bind_loop() must be called first")
+        future = asyncio.run_coroutine_threadsafe(
+            self._submit_async(project, prompt, permission_mode), self.loop
+        )
+        return future.result(timeout=15)
+
+    async def _submit_async(
+        self, project: str, prompt: str, permission_mode: str
+    ) -> dict[str, Any]:
+        return self.start(project, prompt, permission_mode)
+
+    def start(self, project: str, prompt: str, permission_mode: str = "default") -> dict[str, Any]:
+        if self.loop is None:
+            raise RuntimeError("SessionManager.bind_loop() must be called first")
+        permission_mode = validate_permission_mode(permission_mode)
+        project_path = Path(project).expanduser().resolve()
+        chat_id = self.config.chat_id_for(project_path)
+        if not chat_id:
+            raise ValueError(f"项目没有配置飞书群: {project_path}")
+
+        session_id = uuid.uuid4().hex
+        display_name = f"{project_path.name} · {session_id[:4]}"
+        host = ClaudeHost(
+            self.config,
+            project_path,
+            chat_id,
+            self.transport,
+            self.store,
+            self.broker,
+            permission_mode=permission_mode,
+            display_name=display_name,
+        )
+        record = SessionRecord(
+            id=session_id,
+            project=str(project_path),
+            chat_id=chat_id,
+            permission_mode=permission_mode,
+            display_name=display_name,
+        )
+        with self._lock:
+            self._records[session_id] = record
+            self._prune_locked()
+        record.task = self.loop.create_task(self._run(record, host, prompt))
+        return record.to_dict()
+
+    async def _run(self, record: SessionRecord, host: ClaudeHost, prompt: str) -> None:
+        try:
+            record.session_id = await host.run(prompt)
+            record.state = "done"
+        except asyncio.CancelledError:
+            record.state = "done"
+            raise
+        except Exception as exc:  # keep the daemon alive
+            record.state = "error"
+            record.error = str(exc)
+            print(f"[bridge] session {record.id[:8]} failed: {exc}", flush=True)
+
+    def list(self, include_done: bool = True) -> list[dict[str, Any]]:
+        with self._lock:
+            records = list(self._records.values())
+        if not include_done:
+            records = [item for item in records if item.state == "running"]
+        return [item.to_dict() for item in sorted(records, key=lambda r: r.started_at)]
+
+    def get(self, session_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            record = self._records.get(session_id)
+            return record.to_dict() if record else None
+
+    def shutdown(self) -> None:
+        with self._lock:
+            tasks = [r.task for r in self._records.values() if r.task and not r.task.done()]
+        for task in tasks:
+            task.cancel()
+
+    def _prune_locked(self) -> None:
+        if len(self._records) <= self.MAX_RECORDS:
+            return
+        done = [r for r in self._records.values() if r.state != "running"]
+        done.sort(key=lambda r: r.started_at)
+        for record in done[: len(self._records) - self.MAX_RECORDS]:
+            self._records.pop(record.id, None)

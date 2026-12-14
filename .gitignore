@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# Tests / tooling
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local gstack / logs
+.gstack/
+*.log
+# C0 spike 输出（含 open_id，勿提交）
+scripts/out/
+
+# IDE
+.idea/
+
+# Local test artifacts
+bridge_e2e*.txt
+bridge_retest*.txt
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,36 @@
+from pathlib import Path
+
+from bridge import autostart
+
+
+def _project(tmp_path: Path) -> Path:
+    project = tmp_path / "project"
+    (project / "bridge").mkdir(parents=True)
+    return project
+
+
+def test_enable_and_disable(tmp_path: Path):
+    project = _project(tmp_path)
+    state = tmp_path / "state"
+    startup = tmp_path / "startup"
+
+    result = autostart.enable(project, state_dir=state, start_dir=startup)
+    assert result["enabled"] == "true"
+    assert Path(result["startup"]).is_file()
+    assert Path(result["command"]).is_file()
+    assert str(project) in Path(result["command"]).read_text(encoding="utf-8")
+    assert "bridge.main serve" in Path(result["command"]).read_text(encoding="utf-8")
+
+    assert autostart.status(state_dir=state, start_dir=startup)["enabled"] == "true"
+
+    autostart.disable(state_dir=state, start_dir=startup)
+    assert autostart.status(state_dir=state, start_dir=startup)["enabled"] == "false"
+    assert not Path(result["startup"]).exists()
+    assert not Path(result["command"]).exists()
+
+
+def test_enable_rejects_non_project(tmp_path: Path):
+    import pytest
+
+    with pytest.raises(SystemExit):
+        autostart.enable(tmp_path, state_dir=tmp_path / "s", start_dir=tmp_path / "st")
