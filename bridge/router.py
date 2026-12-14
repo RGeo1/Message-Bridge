@@ -189,22 +189,51 @@ def single_text_card(
     pending_id: str,
     question: str,
     options: list[str],
+    selected: int | None = None,
     error: str = "",
 ) -> dict[str, Any]:
     safe_question, _ = redact_text(question, 500)
-    body = safe_question or "（问题为空）"
+    lines = [safe_question or "（问题为空）", ""]
+    for index, option in enumerate(options):
+        safe_option, _ = redact_text(str(option), 200)
+        mark = "✓" if index == selected else "○"
+        lines.append(f"{mark} {safe_option}")
+    lines.append("")
+    lines.append("_选择一个选项，也可以补充文本，最后点「提交」。_")
     if error:
-        body += f"\n\n**{error}**"
-    elements: list[dict[str, Any]] = [{"tag": "markdown", "content": body}]
-    buttons = [
-        _button(str(option), f"option:{index}", pending_id, "primary" if index == 0 else "default")
-        for index, option in enumerate(options)
+        lines.append(f"**{error}**")
+
+    elements: list[dict[str, Any]] = [
+        {"tag": "markdown", "content": "\n".join(lines)}
     ]
-    buttons.append(_button("取消回答", "cancel", pending_id, "danger"))
+    buttons = []
+    for index, option in enumerate(options):
+        mark = "✓ " if index == selected else "○ "
+        buttons.append(
+            _button(
+                mark + str(option),
+                f"pick:{index}",
+                pending_id,
+                "primary" if index == selected else "default",
+            )
+        )
     for row in _chunk(buttons, BUTTONS_PER_ROW):
         elements.append({"tag": "action", "actions": row})
-    elements.append(_text_form(pending_id))
-    return _raw_card(f"选择或输入 · {project_name}", "blue", elements)
+    elements.append(_text_form(pending_id, choice="submit", label="提交"))
+    elements.append(
+        {
+            "tag": "action",
+            "actions": [
+                {
+                    "tag": "button",
+                    "text": {"tag": "plain_text", "content": "取消回答"},
+                    "type": "danger",
+                    "value": {"pending_id": pending_id, "choice": "cancel"},
+                }
+            ],
+        }
+    )
+    return _raw_card(f"单选或输入 · {project_name}", "blue", elements)
 
 
 def multi_text_card(

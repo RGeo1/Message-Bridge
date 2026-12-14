@@ -313,12 +313,19 @@ class ClaudeHost:
             "single_text",
             self.session_id or "unknown",
             self.chat_id,
-            {"question": question, "options": options, "project": self.project_name},
+            {
+                "question": question,
+                "options": options,
+                "selected": None,
+                "project": self.project_name,
+            },
             self.config.ask_timeout_s,
         )
         sent = await self._send_pending_card(
             pending,
-            single_text_card(self.project_name, pending.id, question, options),
+            single_text_card(
+                self.project_name, pending.id, question, options, selected=None
+            ),
         )
         if not sent:
             return _tool_text("（bridge 无法发送飞书卡片，请回到本地回答）")
@@ -333,13 +340,19 @@ class ClaudeHost:
         self.store.finish(pending.id, "done")
         if answer == "cancel":
             return _tool_text("用户取消了回答。")
-        if isinstance(answer, str) and answer.startswith("text:"):
-            return _tool_text(answer.split(":", 1)[1])
-        if isinstance(answer, str) and answer.startswith("option:"):
+        if isinstance(answer, str) and answer.startswith("single_text:"):
             try:
-                return _tool_text(options[int(answer.split(":", 1)[1])])
-            except (ValueError, IndexError):
-                pass
+                data = json.loads(answer.split(":", 1)[1])
+            except (ValueError, TypeError):
+                data = {}
+            selected = data.get("selected")
+            text = str(data.get("text") or "")
+            parts = []
+            if isinstance(selected, int) and 0 <= selected < len(options):
+                parts.append("选项: " + options[selected])
+            if text:
+                parts.append("补充: " + text)
+            return _tool_text("\n".join(parts) or "（未选择/未输入）")
         return _tool_text(str(answer))
 
     async def _ask_multi_text(

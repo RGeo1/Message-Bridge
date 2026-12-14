@@ -10,7 +10,7 @@
 |---|---|
 | `options` | 单选 |
 | `options` + `multi_select` | 多选（toggle + 提交） |
-| `options` + `allow_free_text` | 单选+文本（选项按钮或输入后提交文本） |
+| `options` + `allow_free_text` | 单选+文本（选项单选 + 输入 + 提交时一起回填） |
 | `options` + `multi_select` + `allow_free_text` | 多选+文本（toggle + 输入 + 提交） |
 | `allow_free_text`（无 options） | 纯文本 |
 | `multi_select` 无 options、无文本 | 返回“没有提供选项” |
@@ -21,9 +21,23 @@
 
 ### 单选+文本
 
-- 卡片：选项按钮 + 输入框 + 「提交文本」 + 「取消回答」
-- 实测点击「方案A」→ `SINGLE_TEXT_DONE: 方案A`，卡片 748ms 更新
-- 文本路径由单测覆盖（`test_single_text_submit_uses_text`）
+最终交互（按用户定义重做）：
+
+- 卡片：选项按钮 + 输入框 + 「提交」+「取消回答」
+- **点选项只切换单选状态，不立即回填**
+- 输入框始终显示，可补充文本
+- 只有点「提交」才 claim 并回填；提交内容 = 选中项 + 文本
+
+实测：
+
+| 动作 | 卡片更新 |
+|---|---|
+| pick 选项A | 799ms（仅切换，未回填） |
+| 输入 `hello` → 提交 | 679ms |
+
+模型收到：`选项A — hello`。
+
+早期版本“点选项立即回填 + 单独提交文本”被判为反人类，已废弃；两步「其他（输入）」也已废弃。
 
 ### 多选+文本
 
@@ -46,9 +60,9 @@
 
 ## 测试
 
-48 tests passed，覆盖：
+49 tests passed，覆盖：
 
-- 单选+文本的选项点击 / 文本提交
+- 单选+文本：pick 只更新选中、submit 合并选项+文本、空提交拒绝
 - 多选+文本的 toggle + 提交合并
 - 多选+文本空提交拒绝
 - 卡片结构（选项按钮 + form input + submit）

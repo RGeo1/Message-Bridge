@@ -172,6 +172,24 @@ class PendingStore:
             self._save()
             return pending
 
+    def select_one(self, pending_id: str, index: int) -> Pending | None:
+        """Select exactly one option of an open single-select item (no claim)."""
+        now = time.time()
+        with self._lock:
+            pending = self._items.get(pending_id)
+            if pending is None or pending.status != "open" or pending.kind != "single_text":
+                return None
+            if now > pending.expires_at:
+                pending.status = "expired"
+                self._save()
+                return None
+            options = pending.payload.get("options") or []
+            if index < 0 or index >= len(options):
+                return None
+            pending.payload["selected"] = index
+            self._save()
+            return pending
+
     def finish(self, pending_id: str, status: str = "done") -> None:
         with self._lock:
             pending = self._items.get(pending_id)

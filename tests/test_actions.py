@@ -212,35 +212,47 @@ def test_empty_text_is_rejected(tmp_path: Path):
     assert "请输入内容" in result["update"]["elements"][0]["content"]
 
 
-def test_single_text_option_click_resolves_option(tmp_path: Path):
+def test_single_text_pick_then_submit_combines(tmp_path: Path):
     store = PendingStore(tmp_path / "pending.json")
     pending = store.create(
         "single_text",
         "s1",
         "c1",
-        {"project": "demo", "question": "q", "options": ["A", "B"]},
+        {"project": "demo", "question": "q", "options": ["A", "B"], "selected": None},
         ttl_s=60,
     )
     handler = make_action_handler(
         _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
     )
 
-    result = handler(
-        {"pending_id": pending.id, "choice": "option:1"}, "ou_ok", "e1", "c", "m"
+    picked = handler(
+        {"pending_id": pending.id, "choice": "pick:1"}, "ou_ok", "e1", "c", "m"
     )
+    assert picked["ok"] is True
+    assert store.get(pending.id).status == "open"
+    assert store.get(pending.id).payload["selected"] == 1
 
+    result = handler(
+        {"pending_id": pending.id, "choice": "submit"},
+        "ou_ok",
+        "e2",
+        "c",
+        "m",
+        {"form_value": {"answer": "补充说明"}, "value": {}},
+    )
     assert result["ok"] is True
     assert store.get(pending.id).status == "claimed"
-    assert "B" in result["update"]["elements"][0]["content"]
+    content = result["update"]["elements"][0]["content"]
+    assert "B" in content and "补充说明" in content
 
 
-def test_single_text_submit_uses_text(tmp_path: Path):
+def test_single_text_submit_uses_text_only(tmp_path: Path):
     store = PendingStore(tmp_path / "pending.json")
     pending = store.create(
         "single_text",
         "s1",
         "c1",
-        {"project": "demo", "question": "q", "options": ["A"]},
+        {"project": "demo", "question": "q", "options": ["A"], "selected": None},
         ttl_s=60,
     )
     handler = make_action_handler(
@@ -248,7 +260,7 @@ def test_single_text_submit_uses_text(tmp_path: Path):
     )
 
     result = handler(
-        {"pending_id": pending.id, "choice": "submit_text"},
+        {"pending_id": pending.id, "choice": "submit"},
         "ou_ok",
         "e1",
         "c",
@@ -259,6 +271,28 @@ def test_single_text_submit_uses_text(tmp_path: Path):
     assert result["ok"] is True
     assert store.get(pending.id).status == "claimed"
     assert "自定义说明" in result["update"]["elements"][0]["content"]
+
+
+def test_single_text_empty_submit_is_rejected(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "single_text",
+        "s1",
+        "c1",
+        {"project": "demo", "question": "q", "options": ["A"], "selected": None},
+        ttl_s=60,
+    )
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    result = handler(
+        {"pending_id": pending.id, "choice": "submit"}, "ou_ok", "e1", "c", "m"
+    )
+
+    assert result["ok"] is False
+    assert store.get(pending.id).status == "open"
+    assert "请选择一个选项或输入内容" in result["update"]["elements"][0]["content"]
 
 
 def test_multi_text_submit_combines_selection_and_text(tmp_path: Path):
