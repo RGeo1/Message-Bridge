@@ -150,7 +150,11 @@ class PendingStore:
         now = time.time()
         with self._lock:
             pending = self._items.get(pending_id)
-            if pending is None or pending.status != "open" or pending.kind != "multi":
+            if (
+                pending is None
+                or pending.status != "open"
+                or pending.kind not in ("multi", "multi_text")
+            ):
                 return None
             if now > pending.expires_at:
                 pending.status = "expired"

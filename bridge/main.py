@@ -18,7 +18,13 @@ from .config import Config, load_config
 from .control import ControlServer, request as control_request
 from .feishu import FeishuTransport
 from .idempotency import EventDeduper
-from .router import done_card, multi_card, text_card
+from .router import (
+    done_card,
+    multi_card,
+    multi_text_card,
+    single_text_card,
+    text_card,
+)
 from .session_manager import SessionManager
 from .sessions import PendingBroker, PendingStore
 from .view import format_event, format_sessions, read_recent_events
@@ -88,7 +94,7 @@ OUTCOMES = {
 
 def _outcome_for(pending, choice: str) -> str:
     answer = str(pending.answer) if pending.answer is not None else choice
-    if answer.startswith(("option:", "multi:", "text:")):
+    if answer.startswith(("option:", "multi:", "multi_text:", "text:")):
         return "已回答"
     return OUTCOMES.get(answer, "已回答" if pending.kind == "question" else "已处理")
 
@@ -120,6 +126,24 @@ def _done_card_for(pending):
         raw = answer.split(":", 1)[1]
         indices = [int(item) for item in raw.split(",") if item.strip().isdigit()]
         detail = _selected_texts(pending, indices)
+    elif answer.startswith("multi_text:"):
+        try:
+            data = json.loads(answer.split(":", 1)[1])
+        except (ValueError, TypeError):
+            data = {}
+        selected = [
+            int(item)
+            for item in (data.get("selected") or [])
+            if str(item).isdigit()
+        ]
+        texts = _selected_texts(pending, selected)
+        text = str(data.get("text") or "")
+        parts = []
+        if texts:
+            parts.append(f"选项: {texts}")
+        if text:
+            parts.append(f"补充: {text}")
+        detail = "；".join(parts)
     elif answer.startswith("text:"):
         detail = answer.split(":", 1)[1]
     outcome = _outcome_for(pending, answer)
@@ -136,6 +160,21 @@ def _card_for(pending):
             str(pending.payload.get("question") or ""),
             list(pending.payload.get("options") or []),
             list(pending.payload.get("selected") or []),
+        )
+    if pending.status == "open" and pending.kind == "multi_text":
+        return multi_text_card(
+            project,
+            pending.id,
+            str(pending.payload.get("question") or ""),
+            list(pending.payload.get("options") or []),
+            list(pending.payload.get("selected") or []),
+        )
+    if pending.status == "open" and pending.kind == "single_text":
+        return single_text_card(
+            project,
+            pending.id,
+            str(pending.payload.get("question") or ""),
+            list(pending.payload.get("options") or []),
         )
     if pending.status == "open" and pending.kind == "text":
         return text_card(
@@ -183,7 +222,7 @@ def make_action_handler(
 
         existing = store.get(pending_id)
         if existing is not None and existing.status == "open":
-            if existing.kind == "multi" and choice.startswith("toggle:"):
+            if existing.kind in {"multi", "multi_text"} and choice.startswith("toggle:"):
                 try:
                     index = int(choice.split(":", 1)[1])
                 except ValueError:
@@ -201,22 +240,49 @@ def make_action_handler(
                     "update": _card_for(toggled),
                 }
 
-            if existing.kind == "multi" and choice == "submit":
+            if existing.kind in {"multi", "multi_text"} and choice == "submit":
                 selected = list(existing.payload.get("selected") or [])
-                if not selected:
-                    return {
-                        "ok": False,
-                        "toast": {"type": "error", "content": "至少选择一个"},
-                        "update": multi_card(
-                            str(existing.payload.get("project") or "项目"),
-                            pending_id,
-                            str(existing.payload.get("question") or ""),
-                            list(existing.payload.get("options") or []),
-                            [],
-                            error="至少选择一个",
-                        ),
-                    }
-                answer = "multi:" + ",".join(str(index) for index in selected)
+                if existing.kind == "multi_text":
+                    form_value = action_payload.get("form_value") or {}
+                    text = str(
+                        form_value.get("answer")
+                        or action_payload.get("input_value")
+                        or ""
+                    ).strip()
+                    if not selected and not text:
+                        return {
+                            "ok": False,
+                            "toast": {
+                                "type": "error",
+                                "content": "至少选择一个或输入内容",
+                            },
+                            "update": multi_text_card(
+                                str(existing.payload.get("project") or "项目"),
+                                pending_id,
+                                str(existing.payload.get("question") or ""),
+                                list(existing.payload.get("options") or []),
+                                selected,
+                                error="至少选择一个或输入内容",
+                            ),
+                        }
+                    answer = "multi_text:" + json.dumps(
+                        {"selected": selected, "text": text}, ensure_ascii=False
+                    )
+                else:
+                    if not selected:
+                        return {
+                            "ok": False,
+                            "toast": {"type": "error", "content": "至少选择一个"},
+                            "update": multi_card(
+                                str(existing.payload.get("project") or "项目"),
+                                pending_id,
+                                str(existing.payload.get("question") or ""),
+                                list(existing.payload.get("options") or []),
+                                [],
+                                error="至少选择一个",
+                            ),
+                        }
+                    answer = "multi:" + ",".join(str(index) for index in selected)
                 pending = broker.resolve(pending_id, answer, operator)
                 if pending is not None:
                     return {
@@ -225,7 +291,7 @@ def make_action_handler(
                         "update": _done_card_for(pending),
                     }
 
-            if existing.kind == "text" and choice == "submit_text":
+            if existing.kind in {"text", "single_text"} and choice == "submit_text":
                 form_value = action_payload.get("form_value") or {}
                 text = str(
                     form_value.get("answer")
@@ -233,15 +299,24 @@ def make_action_handler(
                     or ""
                 ).strip()
                 if not text:
+                    project_name = str(existing.payload.get("project") or "项目")
+                    question = str(existing.payload.get("question") or "")
+                    if existing.kind == "single_text":
+                        card = single_text_card(
+                            project_name,
+                            pending_id,
+                            question,
+                            list(existing.payload.get("options") or []),
+                            error="请输入内容",
+                        )
+                    else:
+                        card = text_card(
+                            project_name, pending_id, question, error="请输入内容"
+                        )
                     return {
                         "ok": False,
                         "toast": {"type": "error", "content": "请输入内容"},
-                        "update": text_card(
-                            str(existing.payload.get("project") or "项目"),
-                            pending_id,
-                            str(existing.payload.get("question") or ""),
-                            error="请输入内容",
-                        ),
+                        "update": card,
                     }
                 pending = broker.resolve(pending_id, "text:" + text, operator)
                 if pending is not None:

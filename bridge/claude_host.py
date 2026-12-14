@@ -37,9 +37,11 @@ from .redact import redact_text
 from .router import (
     done_card,
     multi_card,
+    multi_text_card,
     permission_card,
     plan_card,
     question_card,
+    single_text_card,
     status_card,
     summarize_tool_input,
     text_card,
@@ -225,8 +227,12 @@ class ClaudeHost:
         allow_free_text: bool = False,
     ) -> dict[str, Any]:
         if multi_select and options:
+            if allow_free_text:
+                return await self._ask_multi_text(question, options)
             return await self._ask_multi(question, options)
         if allow_free_text:
+            if options:
+                return await self._ask_single_text(question, options)
             return await self._ask_text(question)
         if not options:
             return _tool_text("（没有提供选项，请回到本地回答）")
@@ -298,6 +304,93 @@ class ClaudeHost:
             indices = [int(item) for item in raw.split(",") if item.strip().isdigit()]
             selected = [options[index] for index in indices if 0 <= index < len(options)]
             return _tool_text("\n".join(selected) if selected else "（未选择任何选项）")
+        return _tool_text(str(answer))
+
+    async def _ask_single_text(
+        self, question: str, options: list[str]
+    ) -> dict[str, Any]:
+        pending = self.broker.create(
+            "single_text",
+            self.session_id or "unknown",
+            self.chat_id,
+            {"question": question, "options": options, "project": self.project_name},
+            self.config.ask_timeout_s,
+        )
+        sent = await self._send_pending_card(
+            pending,
+            single_text_card(self.project_name, pending.id, question, options),
+        )
+        if not sent:
+            return _tool_text("（bridge 无法发送飞书卡片，请回到本地回答）")
+        try:
+            answer = await self.broker.wait(pending, self.config.ask_timeout_s)
+        except asyncio.TimeoutError:
+            await self._update_pending_card(
+                pending, done_card(self.project_name, "问题", "已过期", "用户未在时限内回答。")
+            )
+            return _tool_text("（用户未在时限内回答）")
+
+        self.store.finish(pending.id, "done")
+        if answer == "cancel":
+            return _tool_text("用户取消了回答。")
+        if isinstance(answer, str) and answer.startswith("text:"):
+            return _tool_text(answer.split(":", 1)[1])
+        if isinstance(answer, str) and answer.startswith("option:"):
+            try:
+                return _tool_text(options[int(answer.split(":", 1)[1])])
+            except (ValueError, IndexError):
+                pass
+        return _tool_text(str(answer))
+
+    async def _ask_multi_text(
+        self, question: str, options: list[str]
+    ) -> dict[str, Any]:
+        pending = self.broker.create(
+            "multi_text",
+            self.session_id or "unknown",
+            self.chat_id,
+            {
+                "question": question,
+                "options": options,
+                "selected": [],
+                "project": self.project_name,
+            },
+            self.config.ask_timeout_s,
+        )
+        sent = await self._send_pending_card(
+            pending,
+            multi_text_card(self.project_name, pending.id, question, options, []),
+        )
+        if not sent:
+            return _tool_text("（bridge 无法发送飞书卡片，请回到本地回答）")
+        try:
+            answer = await self.broker.wait(pending, self.config.ask_timeout_s)
+        except asyncio.TimeoutError:
+            await self._update_pending_card(
+                pending, done_card(self.project_name, "多选", "已过期", "用户未在时限内回答。")
+            )
+            return _tool_text("（用户未在时限内回答）")
+
+        self.store.finish(pending.id, "done")
+        if answer == "cancel":
+            return _tool_text("用户取消了回答。")
+        if isinstance(answer, str) and answer.startswith("multi_text:"):
+            try:
+                data = json.loads(answer.split(":", 1)[1])
+            except (ValueError, TypeError):
+                data = {}
+            selected = [
+                options[index]
+                for index in (data.get("selected") or [])
+                if isinstance(index, int) and 0 <= index < len(options)
+            ]
+            text = str(data.get("text") or "")
+            parts = []
+            if selected:
+                parts.append("选项: " + ", ".join(selected))
+            if text:
+                parts.append("补充: " + text)
+            return _tool_text("\n".join(parts) or "（未选择/未输入）")
         return _tool_text(str(answer))
 
     async def _ask_text(self, question: str) -> dict[str, Any]:
