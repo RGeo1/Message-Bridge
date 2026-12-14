@@ -36,11 +36,13 @@ from .feishu import FeishuTransport
 from .redact import redact_text
 from .router import (
     done_card,
+    multi_card,
     permission_card,
     plan_card,
     question_card,
     status_card,
     summarize_tool_input,
+    text_card,
 )
 from .sessions import Pending, PendingBroker, PendingStore
 
@@ -197,18 +199,35 @@ class ClaudeHost:
                 "properties": {
                     "question": {"type": "string"},
                     "options": {"type": "array", "items": {"type": "string"}},
+                    "multi_select": {"type": "boolean"},
+                    "allow_free_text": {"type": "boolean"},
                 },
-                "required": ["question", "options"],
+                "required": ["question"],
             },
         )
         async def ask_user(args: dict[str, Any]) -> dict[str, Any]:
             question = str(args.get("question") or "")
             options = [str(item) for item in (args.get("options") or [])]
-            return await host._ask_user(question, options)
+            return await host._ask_user(
+                question,
+                options,
+                multi_select=bool(args.get("multi_select")),
+                allow_free_text=bool(args.get("allow_free_text")),
+            )
 
         return create_sdk_mcp_server("bridge", "1.0.0", [ask_user])
 
-    async def _ask_user(self, question: str, options: list[str]) -> dict[str, Any]:
+    async def _ask_user(
+        self,
+        question: str,
+        options: list[str],
+        multi_select: bool = False,
+        allow_free_text: bool = False,
+    ) -> dict[str, Any]:
+        if multi_select and options:
+            return await self._ask_multi(question, options)
+        if allow_free_text:
+            return await self._ask_text(question)
         if not options:
             return _tool_text("（没有提供选项，请回到本地回答）")
         pending = self.broker.create(
@@ -243,6 +262,71 @@ class ClaudeHost:
         else:
             selected = str(answer)
         return _tool_text(selected)
+
+    async def _ask_multi(self, question: str, options: list[str]) -> dict[str, Any]:
+        pending = self.broker.create(
+            "multi",
+            self.session_id or "unknown",
+            self.chat_id,
+            {
+                "question": question,
+                "options": options,
+                "selected": [],
+                "project": self.project_name,
+            },
+            self.config.ask_timeout_s,
+        )
+        sent = await self._send_pending_card(
+            pending,
+            multi_card(self.project_name, pending.id, question, options, []),
+        )
+        if not sent:
+            return _tool_text("（bridge 无法发送飞书卡片，请回到本地回答）")
+        try:
+            answer = await self.broker.wait(pending, self.config.ask_timeout_s)
+        except asyncio.TimeoutError:
+            await self._update_pending_card(
+                pending, done_card(self.project_name, "多选", "已过期", "用户未在时限内回答。")
+            )
+            return _tool_text("（用户未在时限内回答）")
+
+        self.store.finish(pending.id, "done")
+        if answer == "cancel":
+            return _tool_text("用户取消了回答。")
+        if isinstance(answer, str) and answer.startswith("multi:"):
+            raw = answer.split(":", 1)[1]
+            indices = [int(item) for item in raw.split(",") if item.strip().isdigit()]
+            selected = [options[index] for index in indices if 0 <= index < len(options)]
+            return _tool_text("\n".join(selected) if selected else "（未选择任何选项）")
+        return _tool_text(str(answer))
+
+    async def _ask_text(self, question: str) -> dict[str, Any]:
+        pending = self.broker.create(
+            "text",
+            self.session_id or "unknown",
+            self.chat_id,
+            {"question": question, "project": self.project_name},
+            self.config.ask_timeout_s,
+        )
+        sent = await self._send_pending_card(
+            pending, text_card(self.project_name, pending.id, question)
+        )
+        if not sent:
+            return _tool_text("（bridge 无法发送飞书卡片，请回到本地回答）")
+        try:
+            answer = await self.broker.wait(pending, self.config.ask_timeout_s)
+        except asyncio.TimeoutError:
+            await self._update_pending_card(
+                pending, done_card(self.project_name, "输入", "已过期", "用户未在时限内回答。")
+            )
+            return _tool_text("（用户未在时限内回答）")
+
+        self.store.finish(pending.id, "done")
+        if answer == "cancel":
+            return _tool_text("用户取消了回答。")
+        if isinstance(answer, str) and answer.startswith("text:"):
+            return _tool_text(answer.split(":", 1)[1])
+        return _tool_text(str(answer))
 
     def _redirect_ask_user(self, input_data, tool_use_id, context):
         return {

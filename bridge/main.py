@@ -18,7 +18,7 @@ from .config import Config, load_config
 from .control import ControlServer, request as control_request
 from .feishu import FeishuTransport
 from .idempotency import EventDeduper
-from .router import done_card
+from .router import done_card, multi_card, text_card
 from .session_manager import SessionManager
 from .sessions import PendingBroker, PendingStore
 from .view import format_event, format_sessions, read_recent_events
@@ -88,9 +88,18 @@ OUTCOMES = {
 
 def _outcome_for(pending, choice: str) -> str:
     answer = str(pending.answer) if pending.answer is not None else choice
-    if answer.startswith("option:"):
+    if answer.startswith(("option:", "multi:", "text:")):
         return "已回答"
     return OUTCOMES.get(answer, "已回答" if pending.kind == "question" else "已处理")
+
+
+def _selected_texts(pending, indices: list[int]) -> str:
+    options = pending.payload.get("options") or []
+    texts = []
+    for index in indices:
+        if 0 <= index < len(options):
+            texts.append(str(options[index]))
+    return "、".join(texts)
 
 
 def _done_card_for(pending):
@@ -107,8 +116,34 @@ def _done_card_for(pending):
             detail = str(options[int(answer.split(":", 1)[1])])
         except (ValueError, IndexError):
             detail = ""
+    elif answer.startswith("multi:"):
+        raw = answer.split(":", 1)[1]
+        indices = [int(item) for item in raw.split(",") if item.strip().isdigit()]
+        detail = _selected_texts(pending, indices)
+    elif answer.startswith("text:"):
+        detail = answer.split(":", 1)[1]
     outcome = _outcome_for(pending, answer)
     return done_card(project, kind_label, outcome, detail)
+
+
+def _card_for(pending):
+    """Render the current state of a pending item (open or resolved)."""
+    project = str(pending.payload.get("project") or "项目")
+    if pending.status == "open" and pending.kind == "multi":
+        return multi_card(
+            project,
+            pending.id,
+            str(pending.payload.get("question") or ""),
+            list(pending.payload.get("options") or []),
+            list(pending.payload.get("selected") or []),
+        )
+    if pending.status == "open" and pending.kind == "text":
+        return text_card(
+            project,
+            pending.id,
+            str(pending.payload.get("question") or ""),
+        )
+    return _done_card_for(pending)
 
 
 def make_action_handler(
@@ -120,7 +155,9 @@ def make_action_handler(
         event_id: str,
         chat_id: str,
         message_id: str,
+        action_payload: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        action_payload = action_payload or {}
         if operator not in config.allowed_open_ids:
             return {
                 "ok": False,
@@ -140,21 +177,88 @@ def make_action_handler(
                 return {
                     "ok": True,
                     "toast": {"type": "info", "content": "已处理"},
-                    "update": _done_card_for(existing),
+                    "update": _card_for(existing),
                 }
             return {"ok": True, "toast": {"type": "info", "content": "已处理"}}
 
+        existing = store.get(pending_id)
+        if existing is not None and existing.status == "open":
+            if existing.kind == "multi" and choice.startswith("toggle:"):
+                try:
+                    index = int(choice.split(":", 1)[1])
+                except ValueError:
+                    index = -1
+                toggled = store.toggle(pending_id, index)
+                if toggled is None:
+                    return {
+                        "ok": False,
+                        "toast": {"type": "error", "content": "选项无效或已过期"},
+                        "update": _card_for(existing),
+                    }
+                return {
+                    "ok": True,
+                    "toast": {"type": "info", "content": "已选择"},
+                    "update": _card_for(toggled),
+                }
+
+            if existing.kind == "multi" and choice == "submit":
+                selected = list(existing.payload.get("selected") or [])
+                if not selected:
+                    return {
+                        "ok": False,
+                        "toast": {"type": "error", "content": "至少选择一个"},
+                        "update": multi_card(
+                            str(existing.payload.get("project") or "项目"),
+                            pending_id,
+                            str(existing.payload.get("question") or ""),
+                            list(existing.payload.get("options") or []),
+                            [],
+                            error="至少选择一个",
+                        ),
+                    }
+                answer = "multi:" + ",".join(str(index) for index in selected)
+                pending = broker.resolve(pending_id, answer, operator)
+                if pending is not None:
+                    return {
+                        "ok": True,
+                        "toast": {"type": "success", "content": "已回答"},
+                        "update": _done_card_for(pending),
+                    }
+
+            if existing.kind == "text" and choice == "submit_text":
+                form_value = action_payload.get("form_value") or {}
+                text = str(
+                    form_value.get("answer")
+                    or action_payload.get("input_value")
+                    or ""
+                ).strip()
+                if not text:
+                    return {
+                        "ok": False,
+                        "toast": {"type": "error", "content": "请输入内容"},
+                        "update": text_card(
+                            str(existing.payload.get("project") or "项目"),
+                            pending_id,
+                            str(existing.payload.get("question") or ""),
+                            error="请输入内容",
+                        ),
+                    }
+                pending = broker.resolve(pending_id, "text:" + text, operator)
+                if pending is not None:
+                    return {
+                        "ok": True,
+                        "toast": {"type": "success", "content": "已回答"},
+                        "update": _done_card_for(pending),
+                    }
+
         pending = broker.resolve(pending_id, choice, operator)
         if pending is None:
-            # A second tap (or a Feishu retry) must still refresh the card,
-            # otherwise the user keeps tapping an unchanged card.
             existing = store.get(pending_id)
             if existing is not None:
-                card = _done_card_for(existing)
                 return {
                     "ok": True,
                     "toast": {"type": "info", "content": "已处理"},
-                    "update": card,
+                    "update": _card_for(existing),
                 }
             return {
                 "ok": False,

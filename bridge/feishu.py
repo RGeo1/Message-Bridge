@@ -26,7 +26,9 @@ from lark_oapi.event.callback.model.p2_card_action_trigger import (
 
 from .config import Config
 
-ActionHandler = Callable[[dict[str, Any], str, str, str, str], dict[str, Any]]
+ActionHandler = Callable[
+    [dict[str, Any], str, str, str, str, dict[str, Any]], dict[str, Any]
+]
 
 
 class FeishuTransport:
@@ -92,8 +94,27 @@ class FeishuTransport:
             f"msg={message_id} value={value}",
             flush=True,
         )
+        action_payload = {
+            "value": value,
+            "form_value": dict(event.action.form_value or {}) if event and event.action else {},
+            "input_value": event.action.input_value if event and event.action else None,
+            "name": event.action.name if event and event.action else None,
+        }
+        if action_payload.get("form_value") or action_payload.get("input_value"):
+            print(
+                f"[feishu] form={action_payload.get('form_value')} "
+                f"input={action_payload.get('input_value')}",
+                flush=True,
+            )
         try:
-            result = self.on_action(value, operator or "", event_id, chat_id or "", message_id or "")
+            result = self.on_action(
+                value,
+                operator or "",
+                event_id,
+                chat_id or "",
+                message_id or "",
+                action_payload,
+            )
         except Exception as exc:  # never let a bridge bug kill the ws loop
             print(f"[feishu] action handler failed: {exc}", flush=True)
             result = {

@@ -114,6 +114,95 @@ def plan_card(project_name: str, pending_id: str, plan_text: str) -> dict[str, A
     )
 
 
+def multi_card(
+    project_name: str,
+    pending_id: str,
+    question: str,
+    options: list[str],
+    selected: list[int] | None = None,
+    error: str = "",
+) -> dict[str, Any]:
+    safe_question, _ = redact_text(question, 500)
+    selected_set = set(selected or [])
+    lines = [safe_question or "（问题为空）", ""]
+    for index, option in enumerate(options):
+        safe_option, _ = redact_text(str(option), 200)
+        mark = "✓" if index in selected_set else "○"
+        lines.append(f"{mark} {safe_option}")
+    if error:
+        lines.append(f"\n**{error}**")
+
+    buttons = []
+    for index, option in enumerate(options):
+        mark = "✓ " if index in selected_set else "○ "
+        buttons.append(
+            _button(
+                mark + str(option),
+                f"toggle:{index}",
+                pending_id,
+                "primary" if index in selected_set else "default",
+            )
+        )
+    buttons.append(_button("提交", "submit", pending_id, "primary"))
+    buttons.append(_button("取消回答", "cancel", pending_id, "danger"))
+    return _card(f"多选 · {project_name}", "blue", "\n".join(lines), buttons)
+
+
+def text_card(
+    project_name: str,
+    pending_id: str,
+    question: str,
+    placeholder: str = "请输入回答",
+    error: str = "",
+) -> dict[str, Any]:
+    safe_question, _ = redact_text(question, 500)
+    body = safe_question or "（问题为空）"
+    if error:
+        body += f"\n\n**{error}**"
+    form = {
+        "tag": "form",
+        "name": "answer_form",
+        "elements": [
+            {
+                "tag": "input",
+                "name": "answer",
+                "placeholder": {"tag": "plain_text", "content": placeholder[:100]},
+                "max_length": 1000,
+            },
+            {
+                "tag": "button",
+                "name": "submit",
+                "text": {"tag": "plain_text", "content": "提交"},
+                "type": "primary",
+                "action_type": "form_submit",
+                "value": {"pending_id": pending_id, "choice": "submit_text"},
+            },
+        ],
+    }
+    return {
+        "config": {"wide_screen_mode": True},
+        "header": {
+            "title": {"tag": "plain_text", "content": f"输入回答 · {project_name}"},
+            "template": "blue",
+        },
+        "elements": [
+            {"tag": "markdown", "content": body},
+            form,
+            {
+                "tag": "action",
+                "actions": [
+                    {
+                        "tag": "button",
+                        "text": {"tag": "plain_text", "content": "取消回答"},
+                        "type": "danger",
+                        "value": {"pending_id": pending_id, "choice": "cancel"},
+                    }
+                ],
+            },
+        ],
+    }
+
+
 def status_card(project_name: str, status: str, detail: str, template: str = "grey") -> dict[str, Any]:
     safe_detail, _ = redact_text(detail, 800)
     body = f"**状态**: {status}\n\n{safe_detail}"

@@ -145,6 +145,29 @@ class PendingStore:
             self._save()
             return pending
 
+    def toggle(self, pending_id: str, index: int) -> Pending | None:
+        """Toggle one option of an open multi-select item (no claim)."""
+        now = time.time()
+        with self._lock:
+            pending = self._items.get(pending_id)
+            if pending is None or pending.status != "open" or pending.kind != "multi":
+                return None
+            if now > pending.expires_at:
+                pending.status = "expired"
+                self._save()
+                return None
+            options = pending.payload.get("options") or []
+            if index < 0 or index >= len(options):
+                return None
+            selected = list(pending.payload.get("selected") or [])
+            if index in selected:
+                selected.remove(index)
+            else:
+                selected.append(index)
+            pending.payload["selected"] = sorted(selected)
+            self._save()
+            return pending
+
     def finish(self, pending_id: str, status: str = "done") -> None:
         with self._lock:
             pending = self._items.get(pending_id)

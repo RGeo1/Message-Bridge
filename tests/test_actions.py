@@ -112,6 +112,106 @@ def test_expired_pending_click_returns_expired_card(tmp_path: Path):
     assert "已过期" in result["update"]["elements"][0]["content"]
 
 
+def test_multi_toggle_then_submit(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "multi",
+        "s1",
+        "c1",
+        {"project": "demo", "question": "pick", "options": ["A", "B"], "selected": []},
+        ttl_s=60,
+    )
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    toggled = handler(
+        {"pending_id": pending.id, "choice": "toggle:0"}, "ou_ok", "e1", "c", "m"
+    )
+    assert toggled["ok"] is True
+    assert store.get(pending.id).status == "open"
+    assert store.get(pending.id).payload["selected"] == [0]
+
+    submitted = handler(
+        {"pending_id": pending.id, "choice": "submit"}, "ou_ok", "e2", "c", "m"
+    )
+    assert submitted["ok"] is True
+    assert store.get(pending.id).status == "claimed"
+    assert "A" in submitted["update"]["elements"][0]["content"]
+
+
+def test_multi_submit_without_selection_is_rejected(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "multi",
+        "s1",
+        "c1",
+        {"project": "demo", "question": "pick", "options": ["A"], "selected": []},
+        ttl_s=60,
+    )
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    result = handler(
+        {"pending_id": pending.id, "choice": "submit"}, "ou_ok", "e1", "c", "m"
+    )
+
+    assert result["ok"] is False
+    assert store.get(pending.id).status == "open"
+    assert "至少选择一个" in result["update"]["elements"][0]["content"]
+
+
+def test_text_submit_uses_form_value(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "text",
+        "s1",
+        "c1",
+        {"project": "demo", "question": "type"},
+        ttl_s=60,
+    )
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    result = handler(
+        {"pending_id": pending.id, "choice": "submit_text"},
+        "ou_ok",
+        "e1",
+        "c",
+        "m",
+        {"form_value": {"answer": "请加日志"}, "value": {}},
+    )
+
+    assert result["ok"] is True
+    assert store.get(pending.id).status == "claimed"
+    assert "请加日志" in result["update"]["elements"][0]["content"]
+
+
+def test_empty_text_is_rejected(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "text", "s1", "c1", {"project": "demo", "question": "type"}, ttl_s=60
+    )
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    result = handler(
+        {"pending_id": pending.id, "choice": "submit_text"},
+        "ou_ok",
+        "e1",
+        "c",
+        "m",
+        {"form_value": {"answer": "   "}, "value": {}},
+    )
+
+    assert result["ok"] is False
+    assert store.get(pending.id).status == "open"
+    assert "请输入内容" in result["update"]["elements"][0]["content"]
+
+
 def test_tool_result_keeps_the_users_exact_answer():
     result = _tool_text("token=abc-123")
     assert result["content"][0]["text"] == "token=abc-123"

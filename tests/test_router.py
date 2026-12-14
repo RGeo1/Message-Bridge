@@ -1,8 +1,10 @@
 from bridge.router import (
+    multi_card,
     permission_card,
     plan_card,
     question_card,
     summarize_tool_input,
+    text_card,
 )
 
 
@@ -31,6 +33,26 @@ def test_plan_card_has_approve_and_reject():
     values = _values(plan_card("demo", "pid3", "# Plan\n1. do it"))
     assert {"pending_id": "pid3", "choice": "approve"} in values
     assert {"pending_id": "pid3", "choice": "reject"} in values
+
+
+def test_multi_card_marks_selected_and_has_submit():
+    card = multi_card("demo", "pid4", "选多个", ["A", "B"], [1])
+    values = _values(card)
+    assert {"pending_id": "pid4", "choice": "toggle:0"} in values
+    assert {"pending_id": "pid4", "choice": "toggle:1"} in values
+    assert {"pending_id": "pid4", "choice": "submit"} in values
+    body = card["elements"][0]["content"]
+    assert "○ A" in body and "✓ B" in body
+
+
+def test_text_card_has_input_and_submit():
+    card = text_card("demo", "pid5", "输入修改意见")
+    forms = [element for element in card["elements"] if element.get("tag") == "form"]
+    assert forms
+    inputs = [item for item in forms[0]["elements"] if item.get("tag") == "input"]
+    assert inputs and inputs[0]["name"] == "answer"
+    values = _values(card)
+    assert {"pending_id": "pid5", "choice": "cancel"} in values
 
 
 def test_write_summary_hides_content():

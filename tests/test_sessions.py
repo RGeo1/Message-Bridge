@@ -60,6 +60,22 @@ def test_expire_open_marks_previous_process_items(tmp_path: Path):
     assert store.claim(pending.id, "option:0", "ou_1") is None
 
 
+def test_toggle_multi_select_then_submit(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "multi", "s1", "c1", {"options": ["A", "B"], "selected": []}, ttl_s=60
+    )
+
+    assert store.toggle(pending.id, 0).payload["selected"] == [0]
+    assert store.toggle(pending.id, 1).payload["selected"] == [0, 1]
+    assert store.toggle(pending.id, 0).payload["selected"] == [1]
+    assert store.toggle(pending.id, 99) is None
+
+    claimed = store.claim(pending.id, "multi:1", "ou_1")
+    assert claimed is not None
+    assert store.toggle(pending.id, 0) is None
+
+
 def test_broker_resolves_from_another_thread(tmp_path: Path):
     async def scenario() -> None:
         store = PendingStore(tmp_path / "pending.json")
