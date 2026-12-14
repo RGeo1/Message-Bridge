@@ -330,6 +330,19 @@ def cmd_sessions(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_autostart(args: argparse.Namespace) -> int:
+    from . import autostart
+
+    if args.action == "on":
+        result = autostart.enable(Path(args.project), port=args.port)
+    elif args.action == "off":
+        result = autostart.disable()
+    else:
+        result = autostart.status()
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
 def cmd_status(args: argparse.Namespace) -> int:
     config = load_config(args.project)
     store = PendingStore(config.state_dir / "pending.json")
@@ -388,6 +401,12 @@ def build_parser() -> argparse.ArgumentParser:
     stop = sub.add_parser("stop", help="停止 serve 进程")
     stop.add_argument("--project", default=".", help="项目根目录")
     stop.set_defaults(func=cmd_stop)
+
+    autostart = sub.add_parser("autostart", help="开机自启：on / off / status")
+    autostart.add_argument("action", choices=["on", "off", "status"])
+    autostart.add_argument("--project", default=".", help="项目根目录（on 时使用）")
+    autostart.add_argument("--port", type=int, default=8765, help="serve 控制端口")
+    autostart.set_defaults(func=cmd_autostart)
 
     status = sub.add_parser("status", help="查看配置与待决项")
     status.add_argument("--project", default=".", help="项目根目录")

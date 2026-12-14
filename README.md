@@ -49,6 +49,11 @@ python -m bridge.main stop
 
 # 单轮（不开 serve）
 python -m bridge.main run --project . --prompt "实现 X"
+
+# 可选：开机自启（默认关闭）
+python -m bridge.main autostart on --project .
+python -m bridge.main autostart status
+python -m bridge.main autostart off
 ```
 
 配置在 `%LOCALAPPDATA%\feishu-dev-bridge\config.toml`（项目根 → 群、白名单、超时）；状态与 pending 也在同一目录。

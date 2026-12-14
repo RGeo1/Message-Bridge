@@ -5,7 +5,6 @@
 
 警告：不要与 bridge 同时运行。同一个飞书应用同时只能有一个长连接客户端，
 否则回调会被分发到旧连接，表现为点击无反应。
-"""
 
 用法（在项目根目录）：
     .venv/Scripts/python.exe scripts/c0_spike.py chats
