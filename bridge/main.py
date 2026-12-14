@@ -21,6 +21,7 @@ from .idempotency import EventDeduper
 from .router import done_card
 from .session_manager import SessionManager
 from .sessions import PendingBroker, PendingStore
+from .view import format_event, format_sessions, read_recent_events
 
 
 def _pid_alive(pid: int) -> bool:
@@ -343,6 +344,43 @@ def cmd_autostart(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_events(args: argparse.Namespace) -> int:
+    config = load_config(args.project)
+    events = read_recent_events(config.state_dir, args.limit, args.session)
+    if not events:
+        print("没有事件。")
+        return 0
+    for event in events:
+        print(format_event(event))
+    return 0
+
+
+def cmd_watch(args: argparse.Namespace) -> int:
+    config = load_config(args.project)
+    interval = max(0.5, float(args.interval))
+    try:
+        while True:
+            status, body = control_request(config.state_dir, "GET", "/sessions")
+            sessions = body.get("sessions") if status == 200 else []
+            events = read_recent_events(config.state_dir, args.events)
+            print("\033[2J\033[H", end="")
+            print(
+                f"Feishu Bridge — {time.strftime('%Y-%m-%d %H:%M:%S')}"
+                "  (Ctrl+C 退出)"
+            )
+            if status == 200:
+                print(format_sessions(sessions or []))
+            else:
+                print(f"serve 未运行：{body.get('error', '不可达')}")
+            print("\n最近事件：")
+            for event in events:
+                print(format_event(event))
+            time.sleep(interval)
+    except KeyboardInterrupt:
+        print("\n退出。")
+    return 0
+
+
 def cmd_status(args: argparse.Namespace) -> int:
     config = load_config(args.project)
     store = PendingStore(config.state_dir / "pending.json")
@@ -407,6 +445,18 @@ def build_parser() -> argparse.ArgumentParser:
     autostart.add_argument("--project", default=".", help="项目根目录（on 时使用）")
     autostart.add_argument("--port", type=int, default=8765, help="serve 控制端口")
     autostart.set_defaults(func=cmd_autostart)
+
+    events = sub.add_parser("events", help="查看最近事件")
+    events.add_argument("--project", default=".", help="项目根目录")
+    events.add_argument("--limit", type=int, default=30)
+    events.add_argument("--session", default=None, help="只看某个 session_id")
+    events.set_defaults(func=cmd_events)
+
+    watch = sub.add_parser("watch", help="终端实时查看会话与事件")
+    watch.add_argument("--project", default=".", help="项目根目录")
+    watch.add_argument("--interval", type=float, default=1.0, help="刷新间隔（秒）")
+    watch.add_argument("--events", type=int, default=15, help="显示最近事件条数")
+    watch.set_defaults(func=cmd_watch)
 
     status = sub.add_parser("status", help="查看配置与待决项")
     status.add_argument("--project", default=".", help="项目根目录")

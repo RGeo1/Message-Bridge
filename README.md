@@ -47,6 +47,10 @@ python -m bridge.main start --project . --prompt "实现 X"
 python -m bridge.main sessions
 python -m bridge.main stop
 
+# 本地进度（headless 时看会话与事件）
+python -m bridge.main events --limit 30
+python -m bridge.main watch
+
 # 单轮（不开 serve）
 python -m bridge.main run --project . --prompt "实现 X"
 
