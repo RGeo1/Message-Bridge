@@ -13,13 +13,20 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, cast
 
 from .config import Config
 from .session_manager import SessionManager
 
 CONTROL_FILE = "control.json"
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+class BridgeHTTPServer(ThreadingHTTPServer):
+    bridge_token: str
+    bridge_manager: SessionManager
+    bridge_config: Config
+    bridge_on_shutdown: Callable[[], None] | None
 
 
 def control_path(state_dir: Path) -> Path:
@@ -72,16 +79,16 @@ class ControlServer:
         self.port = port
         self.token = secrets.token_hex(16)
         self.on_shutdown = on_shutdown
-        self.httpd: ThreadingHTTPServer | None = None
+        self.httpd: BridgeHTTPServer | None = None
         self.thread: threading.Thread | None = None
 
     def start(self) -> int:
         handler = self._handler()
-        self.httpd = ThreadingHTTPServer((self.host, self.port), handler)
-        self.httpd.bridge_token = self.token  # type: ignore[attr-defined]
-        self.httpd.bridge_manager = self.manager  # type: ignore[attr-defined]
-        self.httpd.bridge_config = self.config  # type: ignore[attr-defined]
-        self.httpd.bridge_on_shutdown = self.on_shutdown  # type: ignore[attr-defined]
+        self.httpd = BridgeHTTPServer((self.host, self.port), handler)
+        self.httpd.bridge_token = self.token
+        self.httpd.bridge_manager = self.manager
+        self.httpd.bridge_config = self.config
+        self.httpd.bridge_on_shutdown = self.on_shutdown
         self.port = int(self.httpd.server_address[1])
         _write_control(self.state_dir, self.port, self.token)
         self.thread = threading.Thread(
@@ -113,10 +120,14 @@ class ControlServer:
                 self.end_headers()
                 self.wfile.write(body)
 
-            def _auth(self) -> bool:
-                return self.headers.get("X-Bridge-Token") == self.server.bridge_token  # type: ignore[attr-defined]
+            def _server(self) -> BridgeHTTPServer:
+                return cast(BridgeHTTPServer, self.server)
 
-            def do_GET(self) -> None:  # noqa: N802
+            def _auth(self) -> bool:
+                return self.headers.get("X-Bridge-Token") == self._server().bridge_token
+
+            def do_GET(self) -> None:
+                server = self._server()
                 if not self._auth():
                     self._send(401, {"error": "unauthorized"})
                     return
@@ -124,11 +135,11 @@ class ControlServer:
                     self._send(200, {"ok": True})
                     return
                 if self.path == "/sessions":
-                    self._send(200, {"sessions": self.server.bridge_manager.list()})  # type: ignore[attr-defined]
+                    self._send(200, {"sessions": server.bridge_manager.list()})
                     return
                 if self.path == "/status":
-                    manager = self.server.bridge_manager  # type: ignore[attr-defined]
-                    config = self.server.bridge_config  # type: ignore[attr-defined]
+                    manager = server.bridge_manager
+                    config = server.bridge_config
                     self._send(
                         200,
                         {
@@ -141,19 +152,18 @@ class ControlServer:
                     return
                 self._send(404, {"error": "not found"})
 
-            def do_POST(self) -> None:  # noqa: N802
+            def do_POST(self) -> None:
+                server = self._server()
                 if not self._auth():
                     self._send(401, {"error": "unauthorized"})
                     return
                 if self.path == "/shutdown":
-                    callback = self.server.bridge_on_shutdown  # type: ignore[attr-defined]
+                    callback = server.bridge_on_shutdown
                     self._send(202, {"ok": True})
                     if callback is not None:
                         callback()
                     else:
-                        threading.Thread(
-                            target=self.server.shutdown, daemon=True  # type: ignore[attr-defined]
-                        ).start()
+                        threading.Thread(target=server.shutdown, daemon=True).start()
                     return
                 if self.path != "/sessions":
                     self._send(404, {"error": "not found"})
@@ -171,7 +181,7 @@ class ControlServer:
                     self._send(400, {"error": "project and prompt are required"})
                     return
                 try:
-                    record = self.server.bridge_manager.submit(  # type: ignore[attr-defined]
+                    record = server.bridge_manager.submit(
                         project, prompt, permission_mode
                     )
                 except Exception as exc:

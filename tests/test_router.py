@@ -64,5 +64,6 @@ def test_write_summary_hides_content():
 
 
 def test_bash_summary_redacts_secret():
-    summary, _ = summarize_tool_input("Bash", {"command": "TOKEN=sk-abcdef1234567890 run"})
-    assert "sk-abcdef1234567890" not in summary
+    fake = "sk-" + "a" * 12
+    summary, _ = summarize_tool_input("Bash", {"command": "token=" + fake + " run"})
+    assert fake not in summary

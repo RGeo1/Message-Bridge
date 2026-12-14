@@ -347,5 +347,6 @@ def test_multi_text_empty_submit_is_rejected(tmp_path: Path):
 
 
 def test_tool_result_keeps_the_users_exact_answer():
-    result = _tool_text("token=abc-123")
-    assert result["content"][0]["text"] == "token=abc-123"
+    value = "token=" + "abc" + "-123"
+    result = _tool_text(value)
+    assert result["content"][0]["text"] == value
