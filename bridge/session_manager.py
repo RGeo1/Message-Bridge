@@ -20,6 +20,21 @@ from .config import Config
 from .feishu import FeishuTransport
 from .sessions import PendingBroker, PendingStore
 
+PERMISSION_MODES = {
+    "default",
+    "plan",
+    "acceptEdits",
+    "bypassPermissions",
+    "dontAsk",
+    "auto",
+}
+
+
+def validate_permission_mode(mode: str) -> str:
+    if mode not in PERMISSION_MODES:
+        raise ValueError(f"unsupported permission_mode: {mode}")
+    return mode
+
 
 @dataclass
 class SessionRecord:
@@ -82,6 +97,7 @@ class SessionManager:
     def start(self, project: str, prompt: str, permission_mode: str = "default") -> dict[str, Any]:
         if self.loop is None:
             raise RuntimeError("SessionManager.bind_loop() must be called first")
+        permission_mode = validate_permission_mode(permission_mode)
         project_path = Path(project).expanduser().resolve()
         chat_id = self.config.chat_id_for(project_path)
         if not chat_id:
