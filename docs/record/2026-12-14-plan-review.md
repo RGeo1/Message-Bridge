@@ -26,9 +26,14 @@
 
 - `bridge.main run --permission-mode {default,plan,acceptEdits,bypassPermissions,dontAsk,auto}`，默认 `default`。
 
+## 拒绝实点（2026-12-14）
+
+- 计划卡点「拒绝」
+- 卡片 **868ms** 更新为「已拒绝」
+- 模型收到 deny，未重试，回复 `PLAN_REJECTED`
+- 未创建 `QA_REJECT.md`
+
 ## 待验证
 
-- 计划卡实点「拒绝」
-- 非白名单账号实点
-- 多项目/多会话
-- bridge 重启恢复
+- 多选 / 自由文本
+- 打包/一键安装
