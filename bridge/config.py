@@ -114,13 +114,19 @@ def load_config(project_dir: str | Path | None = None) -> Config:
         if chat_id:
             project_chats[raw_path] = chat_id
 
-    allowed_raw = data.get("allowed_open_ids") or []
-    allowed = {str(item).strip() for item in allowed_raw if str(item).strip()}
-    allowed.update(
+    config_allowed = {
+        str(item).strip()
+        for item in (data.get("allowed_open_ids") or [])
+        if str(item).strip()
+    }
+    env_allowed = {
         item.strip()
         for item in os.environ.get("ALLOWED_OPEN_IDS", "").split(",")
         if item.strip()
-    )
+    }
+    # The state config is authoritative when it lists operators. A stale
+    # project .env must not widen access (union would only ever broaden it).
+    allowed = config_allowed or env_allowed
 
     app_id = os.environ.get("FEISHU_APP_ID") or os.environ.get("APP_ID") or ""
     app_secret = os.environ.get("FEISHU_APP_SECRET") or os.environ.get("APP_SECRET") or ""
