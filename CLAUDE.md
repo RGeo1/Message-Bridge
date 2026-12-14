@@ -32,6 +32,7 @@ C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.tr
 
 ## 文档
 
+- 使用与新增项目：README「使用 / 新增项目」
 - 设计：`docs/designs/feishu-dev-bridge.md`
 - C0 执行计划：`docs/plans/2026-12-12-c0-plan.md`
 - 决策：`docs/decisions/`（每项目一个飞书群，见 2026-12-13）

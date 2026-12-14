@@ -58,6 +58,33 @@ python -m bridge.main autostart off
 
 配置在 `%LOCALAPPDATA%\feishu-dev-bridge\config.toml`（项目根 → 群、白名单、超时）；状态与 pending 也在同一目录。
 
+### 新增项目
+
+1. **建群并拉机器人**：为项目建一个飞书群，把机器人拉进去。
+2. **拿 `chat_id`**（在 bridge 仓库目录执行，只调 REST，不会和 serve 抢长连接）：
+
+   ```bash
+   .venv\Scripts\python.exe scripts\c0_spike.py chats
+   ```
+
+3. **加映射**到 `%LOCALAPPDATA%\feishu-dev-bridge\config.toml`：
+
+   ```toml
+   [projects.'E:\项目\Python项目\新项目']
+   chat_id = "oc_xxxxxxxx"
+   ```
+
+4. **确保 serve 在跑**（没跑就启动，或开启 `autostart on`）。
+5. **提交会话**：
+
+   ```bash
+   .venv\Scripts\python.exe -m bridge.main start ^
+     --project "E:\项目\Python项目\新项目" ^
+     --prompt "先读 README，然后实现 X"
+   ```
+
+新项目**不需要** `.env`、hooks 或 bridge 代码；白名单是全局的。同一个飞书应用只能有一个 `serve`，不要为新项目再起一个。
+
 ## 文档
 
 - 设计：`docs/designs/feishu-dev-bridge.md`（DRAFT，2026-12-12 由 /office-hours 生成）
