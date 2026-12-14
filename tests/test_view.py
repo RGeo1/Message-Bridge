@@ -52,7 +52,7 @@ def test_format_sessions_empty_and_rows():
     text = format_sessions(
         [
             {
-                "id": "1234567890",
+                "id": "abc12345",
                 "state": "running",
                 "display_name": "demo · 1234",
                 "session_id": "abcdef1234",

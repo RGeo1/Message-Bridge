@@ -133,9 +133,9 @@ def load_config(project_dir: str | Path | None = None) -> Config:
     default_chat_id = data.get("default_chat_id") or os.environ.get("FEISHU_CHAT_ID") or None
 
     return Config(
-        app_id=app_id,
-        app_secret=app_secret,
-        state_dir=state,
+        app_id,
+        app_secret,
+        state,
         project_chats=project_chats,
         default_chat_id=default_chat_id,
         allowed_open_ids=allowed,
