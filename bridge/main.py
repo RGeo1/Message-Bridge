@@ -178,7 +178,15 @@ def cmd_run(args: argparse.Namespace) -> int:
     async def run() -> str:
         broker.bind_loop(asyncio.get_running_loop())
         transport.start()
-        host = ClaudeHost(config, project, chat_id, transport, store, broker)
+        host = ClaudeHost(
+            config,
+            project,
+            chat_id,
+            transport,
+            store,
+            broker,
+            permission_mode=args.permission_mode,
+        )
         try:
             return await host.run(args.prompt, resume=args.resume)
         except Exception as exc:
@@ -235,6 +243,12 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--prompt", required=True, help="发给 Claude 的任务")
     run.add_argument("--chat-id", default=None, help="覆盖项目对应的飞书群")
     run.add_argument("--resume", default=None, help="恢复一个已有的 SDK session")
+    run.add_argument(
+        "--permission-mode",
+        default="default",
+        choices=["default", "plan", "acceptEdits", "bypassPermissions", "dontAsk", "auto"],
+        help="Claude 权限模式（plan 用于计划审阅）",
+    )
     run.set_defaults(func=cmd_run)
 
     status = sub.add_parser("status", help="查看配置与待决项")

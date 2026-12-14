@@ -62,6 +62,7 @@ class ClaudeHost:
         transport: FeishuTransport,
         store: PendingStore,
         broker: PendingBroker,
+        permission_mode: str = "default",
     ):
         self.config = config
         self.project_dir = Path(project_dir).resolve()
@@ -69,6 +70,7 @@ class ClaudeHost:
         self.transport = transport
         self.store = store
         self.broker = broker
+        self.permission_mode = permission_mode
         self.project_name = self.project_dir.name
         self.session_id = ""
         self._turn_text: list[str] = []
@@ -78,7 +80,7 @@ class ClaudeHost:
     async def run(self, prompt: str, resume: str | None = None) -> str:
         options = ClaudeAgentOptions(
             cwd=str(self.project_dir),
-            permission_mode="default",
+            permission_mode=self.permission_mode,
             can_use_tool=self._can_use_tool,
             mcp_servers={"bridge": self._build_server()},
             hooks={

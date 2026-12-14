@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：C2 最小闭环已跑通（2026-12-13），KILL 线 10 连测通过（2026-12-14，10/10 <15s）。SDK 宿主会话 + `can_use_tool` 权限卡片 + 自定义 `ask_user` 问题卡片；问题卡/权限卡可点选并回填，卡片状态会更新。记录见 `docs/record/2026-12-13-c2-e2e.md` 与 `docs/record/2026-12-14-kill-line-10x.md`；C1 的 `--resume` 机制已废弃（`docs/record/2026-12-13-c1-killgate.md`）。
+**状态**：C2 最小闭环已跑通（2026-12-13），KILL 线 10 连测通过（2026-12-14，10/10 <15s），plan review 实点通过（2026-12-14）。SDK 宿主会话 + `can_use_tool` 权限卡片 + 自定义 `ask_user` 问题卡片；问题卡/权限卡/计划卡可点选并回填，卡片状态会更新。记录见 `docs/record/2026-12-13-c2-e2e.md`、`docs/record/2026-12-14-kill-line-10x.md`、`docs/record/2026-12-14-plan-review.md`；C1 的 `--resume` 机制已废弃（`docs/record/2026-12-13-c1-killgate.md`）。
 
 ## 目标
 
