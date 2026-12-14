@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import atexit
 import ctypes
+import json
 import os
 import sys
 import time
@@ -14,9 +15,11 @@ from typing import Any
 
 from .claude_host import ClaudeHost
 from .config import Config, load_config
+from .control import ControlServer, request as control_request
 from .feishu import FeishuTransport
 from .idempotency import EventDeduper
 from .router import done_card
+from .session_manager import SessionManager
 from .sessions import PendingBroker, PendingStore
 
 
@@ -39,10 +42,23 @@ def _pid_alive(pid: int) -> bool:
         return False
 
 
+def _create_lock_exclusive(lock_path: Path) -> bool:
+    try:
+        fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return False
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(str(os.getpid()))
+    return True
+
+
 def acquire_single_instance_lock(state_dir: Path) -> Path:
     state_dir.mkdir(parents=True, exist_ok=True)
     lock_path = state_dir / "bridge.lock"
-    if lock_path.is_file():
+    for _attempt in (1, 2):
+        if _create_lock_exclusive(lock_path):
+            atexit.register(lambda: lock_path.unlink(missing_ok=True))
+            return lock_path
         try:
             existing = int(lock_path.read_text(encoding="utf-8").strip() or "0")
         except (OSError, ValueError):
@@ -51,9 +67,12 @@ def acquire_single_instance_lock(state_dir: Path) -> Path:
             raise SystemExit(
                 f"另一个 bridge 正在运行 (pid={existing})；如需强制启动，先删除 {lock_path}"
             )
-    lock_path.write_text(str(os.getpid()), encoding="utf-8")
-    atexit.register(lambda: lock_path.unlink(missing_ok=True))
-    return lock_path
+        # Stale lock from a dead process: remove and retry once.
+        try:
+            lock_path.unlink()
+        except FileNotFoundError:
+            pass
+    raise SystemExit(f"无法获取单实例锁: {lock_path}")
 
 
 KIND_LABELS = {"permission": "权限", "question": "问题", "plan": "计划"}
@@ -215,6 +234,102 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    config = load_config(Path.cwd())
+    config.require_feishu()
+    config.require_operator_whitelist()
+
+    acquire_single_instance_lock(config.state_dir)
+    store = PendingStore(config.state_dir / "pending.json")
+    store.expire_open()
+    deduper = EventDeduper(config.state_dir / "event-dedupe.json")
+    broker = PendingBroker(store)
+    transport = FeishuTransport(
+        config, make_action_handler(config, broker, store, deduper)
+    )
+    manager = SessionManager(config, transport, store, broker)
+    control: ControlServer | None = None
+
+    async def run() -> None:
+        nonlocal control
+        loop = asyncio.get_running_loop()
+        stop_event = asyncio.Event()
+        broker.bind_loop(loop)
+        manager.bind_loop(loop)
+        transport.start()
+        control = ControlServer(
+            config.state_dir,
+            config,
+            manager,
+            port=args.port,
+            on_shutdown=lambda: loop.call_soon_threadsafe(stop_event.set),
+        )
+        port = control.start()
+        print(f"bridge serve 已启动")
+        print(f"  control   : http://127.0.0.1:{port}")
+        print(f"  state_dir : {config.state_dir}")
+        print("  Ctrl+C 或 `bridge.main stop` 停止")
+        try:
+            await stop_event.wait()
+        finally:
+            control.stop()
+            manager.shutdown()
+            transport.stop()
+
+    try:
+        asyncio.run(run())
+    except KeyboardInterrupt:
+        print("\n已停止。", file=sys.stderr)
+    return 0
+
+
+def cmd_start(args: argparse.Namespace) -> int:
+    config = load_config(args.project)
+    payload = {
+        "project": str(Path(args.project).resolve()),
+        "prompt": args.prompt,
+        "permission_mode": args.permission_mode,
+    }
+    status, body = control_request(config.state_dir, "POST", "/sessions", payload)
+    if status == 0:
+        print(body.get("error", "控制端口不可达"), file=sys.stderr)
+        return 1
+    print(json.dumps(body, ensure_ascii=False, indent=2))
+    return 0 if 200 <= status < 300 else 1
+
+
+def cmd_stop(args: argparse.Namespace) -> int:
+    config = load_config(args.project)
+    status, body = control_request(config.state_dir, "POST", "/shutdown", {})
+    if status == 0:
+        print(body.get("error", "控制端口不可达"), file=sys.stderr)
+        return 1
+    print(json.dumps(body, ensure_ascii=False))
+    return 0 if 200 <= status < 300 else 1
+
+
+def cmd_sessions(args: argparse.Namespace) -> int:
+    config = load_config(args.project)
+    status, body = control_request(config.state_dir, "GET", "/sessions")
+    if status == 0:
+        print(body.get("error", "控制端口不可达"), file=sys.stderr)
+        return 1
+    if status != 200:
+        print(body.get("error", f"HTTP {status}"), file=sys.stderr)
+        return 1
+    sessions = body.get("sessions") or []
+    if not sessions:
+        print("没有会话。")
+        return 0
+    for item in sessions:
+        session = item.get("session_id") or "-"
+        print(
+            f"{item['id'][:8]}  {item['state']:7}  {item['display_name']}"
+            f"  session={session[:8]}"
+        )
+    return 0
+
+
 def cmd_status(args: argparse.Namespace) -> int:
     config = load_config(args.project)
     store = PendingStore(config.state_dir / "pending.json")
@@ -250,6 +365,29 @@ def build_parser() -> argparse.ArgumentParser:
         help="Claude 权限模式（plan 用于计划审阅）",
     )
     run.set_defaults(func=cmd_run)
+
+    serve = sub.add_parser("serve", help="常驻：一个飞书连接，托管多个 Claude 会话")
+    serve.add_argument("--port", type=int, default=8765, help="控制端口（仅 loopback）")
+    serve.set_defaults(func=cmd_serve)
+
+    start = sub.add_parser("start", help="向 serve 提交一个新的 Claude 会话")
+    start.add_argument("--project", default=".", help="项目根目录")
+    start.add_argument("--prompt", required=True, help="发给 Claude 的任务")
+    start.add_argument(
+        "--permission-mode",
+        default="default",
+        choices=["default", "plan", "acceptEdits", "bypassPermissions", "dontAsk", "auto"],
+        help="Claude 权限模式（plan 用于计划审阅）",
+    )
+    start.set_defaults(func=cmd_start)
+
+    sessions = sub.add_parser("sessions", help="列出 serve 中的会话")
+    sessions.add_argument("--project", default=".", help="项目根目录")
+    sessions.set_defaults(func=cmd_sessions)
+
+    stop = sub.add_parser("stop", help="停止 serve 进程")
+    stop.add_argument("--project", default=".", help="项目根目录")
+    stop.set_defaults(func=cmd_stop)
 
     status = sub.add_parser("status", help="查看配置与待决项")
     status.add_argument("--project", default=".", help="项目根目录")

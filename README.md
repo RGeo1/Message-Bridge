@@ -30,11 +30,28 @@
 ## 结构
 
 ```
-bridge/    本地 daemon：飞书回调 -> claude --resume / stream-json
-hooks/     Claude Code Stop / Notification hook 脚本
+bridge/    本地 daemon：飞书长连接 + SDK 会话宿主 + 控制面
+hooks/     （C1 遗留占位；C2 不再使用 hooks）
 tests/
 docs/      设计文档与执行记录
 ```
+
+## 使用
+
+```bash
+# 常驻：一个飞书长连接，托管多个 Claude 会话
+python -m bridge.main serve
+
+# 另开终端：提交会话 / 查看 / 停止
+python -m bridge.main start --project . --prompt "实现 X"
+python -m bridge.main sessions
+python -m bridge.main stop
+
+# 单轮（不开 serve）
+python -m bridge.main run --project . --prompt "实现 X"
+```
+
+配置在 `%LOCALAPPDATA%\feishu-dev-bridge\config.toml`（项目根 → 群、白名单、超时）；状态与 pending 也在同一目录。
 
 ## 文档
 

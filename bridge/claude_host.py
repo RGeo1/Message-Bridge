@@ -63,6 +63,7 @@ class ClaudeHost:
         store: PendingStore,
         broker: PendingBroker,
         permission_mode: str = "default",
+        display_name: str | None = None,
     ):
         self.config = config
         self.project_dir = Path(project_dir).resolve()
@@ -71,7 +72,7 @@ class ClaudeHost:
         self.store = store
         self.broker = broker
         self.permission_mode = permission_mode
-        self.project_name = self.project_dir.name
+        self.project_name = display_name or self.project_dir.name
         self.session_id = ""
         self._turn_text: list[str] = []
 
