@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from bridge.claude_host import _tool_text
@@ -402,6 +403,125 @@ def test_multi_question_pick_toggle_then_submit(tmp_path: Path):
 def test_multi_question_submit_requires_all_answers(tmp_path: Path):
     store = PendingStore(tmp_path / "pending.json")
     pending = _multi_question_pending(store)
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    result = handler(
+        {"pending_id": pending.id, "choice": "submit"}, "ou_ok", "e1", "c", "m"
+    )
+
+    assert result["ok"] is False
+    assert store.get(pending.id).status == "open"
+    assert "请回答所有问题" in result["update"]["elements"][0]["content"]
+
+
+def _multi_question_free_text_pending(store: PendingStore):
+    return store.create(
+        "multi_question",
+        "s1",
+        "c1",
+        {
+            "project": "demo",
+            "questions": [
+                {
+                    "question": "方案？",
+                    "options": ["A", "B"],
+                    "multi_select": False,
+                    "allow_free_text": True,
+                    "selected": None,
+                },
+                {
+                    "question": "模块？",
+                    "options": ["X", "Y"],
+                    "multi_select": True,
+                    "allow_free_text": True,
+                    "selected": [],
+                },
+            ],
+        },
+        ttl_s=60,
+    )
+
+
+def test_multi_question_free_text_overrides_options(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = _multi_question_free_text_pending(store)
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    handler({"pending_id": pending.id, "choice": "pick:0:0"}, "ou_ok", "e1", "c", "m")
+    handler({"pending_id": pending.id, "choice": "toggle:1:0"}, "ou_ok", "e2", "c", "m")
+    result = handler(
+        {"pending_id": pending.id, "choice": "submit"},
+        "ou_ok",
+        "e3",
+        "c",
+        "m",
+        {
+            "form_value": {"answer_0": "补充一", "answer_1": "补充二"},
+            "value": {},
+        },
+    )
+
+    assert result["ok"] is True
+    assert store.get(pending.id).status == "claimed"
+    answer = json.loads(store.get(pending.id).answer.split(":", 1)[1])
+    assert answer["answers"][0] == {"selected": [], "text": "补充一"}
+    assert answer["answers"][1] == {"selected": [], "text": "补充二"}
+    content = result["update"]["elements"][0]["content"]
+    assert "补充一" in content and "补充二" in content
+
+
+def test_multi_question_free_text_allows_option_only(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = _multi_question_free_text_pending(store)
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    handler({"pending_id": pending.id, "choice": "pick:0:0"}, "ou_ok", "e1", "c", "m")
+    handler({"pending_id": pending.id, "choice": "toggle:1:1"}, "ou_ok", "e2", "c", "m")
+    result = handler(
+        {"pending_id": pending.id, "choice": "submit"}, "ou_ok", "e3", "c", "m"
+    )
+
+    assert result["ok"] is True
+    assert store.get(pending.id).status == "claimed"
+    answer = json.loads(store.get(pending.id).answer.split(":", 1)[1])
+    assert answer["answers"][0] == {"selected": [0], "text": ""}
+    assert answer["answers"][1] == {"selected": [1], "text": ""}
+
+
+def test_multi_question_text_only_satisfies_questions(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = _multi_question_free_text_pending(store)
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    result = handler(
+        {"pending_id": pending.id, "choice": "submit"},
+        "ou_ok",
+        "e1",
+        "c",
+        "m",
+        {
+            "form_value": {"answer_0": "自定义方案", "answer_1": "自定义模块"},
+            "value": {},
+        },
+    )
+
+    assert result["ok"] is True
+    assert store.get(pending.id).status == "claimed"
+    content = result["update"]["elements"][0]["content"]
+    assert "自定义方案" in content and "自定义模块" in content
+
+
+def test_multi_question_free_text_missing_is_rejected(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = _multi_question_free_text_pending(store)
     handler = make_action_handler(
         _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
     )

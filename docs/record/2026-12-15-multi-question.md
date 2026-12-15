@@ -55,8 +55,17 @@ MULTI_Q_DONE: Q1=方案A; Q2=API, UI
 - action handler：pick/toggle 不 resolve、未答完拒绝、全部答完提交
 - 卡片结构：`pick/toggle:<q>:<o>`、submit、cancel
 
+## 每题自由补充（互斥）
+
+- `allow_free_text: true` 的题在卡片底部有对应输入框（`answer_0`、`answer_1`…）
+- 选项与补充**互斥**：提交时文本非空则忽略该题选项，只回填文本
+- 实测两题：Q1 点方案A + 输入“补充一”，Q2 只输入“补充二”
+  - `form={'answer_0':'补充一','answer_1':'补充二'}`
+  - 模型收到 `Q1=补充一; Q2=补充二`
+  - `pending`: `{"selected":[],"text":"补充一"}` / `{"selected":[],"text":"补充二"}`
+- 另测单题纯文本：`form={'answer_0':'hello'}` → `Q1=hello`
+
 ## 限制
 
-- 每题不支持自由文本（后续）
 - 最多 5 题、每题 5 选项
-- 单选/多选混用已支持；多问题 + 自由文本组合未实现
+- 单选/多选混用已支持；每题自由补充已支持（与选项互斥）

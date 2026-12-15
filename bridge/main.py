@@ -173,7 +173,13 @@ def _done_card_for(pending):
                 for value in (selected or [])
                 if isinstance(value, int) and 0 <= value < len(options)
             ]
-            parts.append(f"Q{index}: {', '.join(texts) if texts else '（未选择）'}")
+            text = str(raw.get("text") or "") if isinstance(raw, dict) else ""
+            if text:
+                parts.append(f"Q{index}: {text}")
+            elif texts:
+                parts.append(f"Q{index}: {', '.join(texts)}")
+            else:
+                parts.append(f"Q{index}: （未回答）")
         detail = "；".join(parts)
     elif answer.startswith("single_text:"):
         try:
@@ -303,13 +309,27 @@ def make_action_handler(
 
             if existing.kind == "multi_question" and choice == "submit":
                 questions = list(existing.payload.get("questions") or [])
+                form_value = action_payload.get("form_value") or {}
                 missing = []
-                for index, question in enumerate(questions, 1):
-                    if question.get("multi_select"):
-                        if not question.get("selected"):
-                            missing.append(index)
-                    elif question.get("selected") is None:
-                        missing.append(index)
+                texts_by_index: dict[int, str] = {}
+                selected_by_index: dict[int, list[int]] = {}
+                for q_index, question in enumerate(questions):
+                    selected = question.get("selected")
+                    if isinstance(selected, int):
+                        selected = [selected]
+                    selected = selected or []
+                    text = (
+                        str(form_value.get(f"answer_{q_index}") or "").strip()
+                        if question.get("allow_free_text")
+                        else ""
+                    )
+                    # Options and free text are mutually exclusive; text wins.
+                    if text:
+                        selected = []
+                    texts_by_index[q_index] = text
+                    selected_by_index[q_index] = selected
+                    if not selected and not text:
+                        missing.append(q_index + 1)
                 if missing:
                     labels = ", ".join(f"Q{index}" for index in missing)
                     return {
@@ -326,11 +346,13 @@ def make_action_handler(
                         ),
                     }
                 answers = []
-                for question in questions:
-                    selected = question.get("selected")
-                    if isinstance(selected, int):
-                        selected = [selected]
-                    answers.append({"selected": selected or []})
+                for q_index in range(len(questions)):
+                    answers.append(
+                        {
+                            "selected": selected_by_index.get(q_index, []),
+                            "text": texts_by_index.get(q_index, ""),
+                        }
+                    )
                 answer = "multi_question:" + json.dumps(
                     {"answers": answers}, ensure_ascii=False
                 )

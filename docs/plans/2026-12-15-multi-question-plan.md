@@ -16,11 +16,13 @@
 ```json
 {
   "questions": [
-    {"question": "选哪个方案？", "options": ["A", "B"], "multi_select": false},
+    {"question": "选哪个方案？", "options": ["A", "B"], "multi_select": false, "allow_free_text": true},
     {"question": "涉及哪些模块？", "options": ["API", "UI", "DB"], "multi_select": true}
   ]
 }
 ```
+
+每题可加 `allow_free_text`：选项与“自行补充”**互斥**；填写补充文本后忽略选项，只回填文本。
 
 2. bridge 创建 kind=`multi_question` 的 pending，发一张卡片：
    - 每题一个标题 + 选项按钮
@@ -88,8 +90,16 @@
 - 未答完不能提交。
 - 51+ 单测通过；实点成功。
 
+## 每题自由补充（已实现）
+
+- `questions[i].allow_free_text = true`
+- 卡片在每题下显示提示，卡片底部一个表单收集所有补充文本（`answer_0`、`answer_1`…）
+- 选项与补充**互斥**：提交时若文本非空，忽略该题选项，只返回文本
+- 实测：Q1 选方案A + 输入“补充一”，Q2 只输入“补充二”
+  - `form={'answer_0':'补充一','answer_1':'补充二'}`
+  - 模型收到 `Q1=补充一; Q2=补充二`
+  - `pending`: `{"selected":[],"text":"补充一"}` / `{"selected":[],"text":"补充二"}`
+
 ## 不在本次范围
 
-- 每题自由文本（后续）
 - 超过 5 个问题/选项（先限制）
-- 多问题 + 自由文本组合
