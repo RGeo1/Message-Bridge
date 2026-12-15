@@ -12,7 +12,9 @@
 
 **UI 视觉重构已完成并合并（2026-12-15，PR #9）**：卡片迁移到飞书 **Card 2.0**（原生 header 副标题、`column_set` 字段网格、整宽按钮、原生表单）；表单提交按 card message_id 反查 pending；修复 `ask_user` 子 schema 缺少 `allow_free_text`；REST 发送加一次重试。138 tests，真实点选 E2E PASS。记录见 `docs/record/2026-12-15-card-v2-ui.md`。
 
-**0.2.0 已发布（2026-12-15，PR #10，tag `v0.2.0`）**：bump 0.1.0 → 0.2.0，CHANGELOG 归档。**下一步：0.3.0 分发打包**。详见 `docs/PLAND.md` 4.1。
+**0.2.0 已发布（2026-12-15，PR #10，tag `v0.2.0`）**：bump 0.1.0 → 0.2.0，CHANGELOG 归档。**命令可发现性已完成（分支 `feat/help-discovery` 待合并）**：`/help` 帮助卡、别名、未知命令/纯文本自动回帮助、`/help <命令>`、入群欢迎（需订阅 `im.chat.member.bot.added_v1`）。150 tests。记录见 `docs/record/2026-12-15-help-discovery.md`。
+
+**下一步：合并帮助分支 → 0.3.0 分发打包**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
 

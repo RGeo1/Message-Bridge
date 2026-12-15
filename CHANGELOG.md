@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- Command discovery: rich help cards (`/help`, `/help <command>`), help aliases
+  (`/?`, `/菜单`, `/指令`…), and automatic help when an @bot message is not a
+  recognized command. `/run` without a task shows its usage.
+- Welcome + help card when the bot is added to a group (`im.chat.member.bot.added_v1`);
+  unconfigured groups get setup instructions.
+
 ## [0.2.0] — 2026-12-15
 
 ### Added

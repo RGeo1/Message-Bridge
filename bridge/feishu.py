@@ -19,6 +19,7 @@ from lark_oapi.api.im.v1 import (
     CreateMessageRequest,
     PatchMessageRequestBody,
     PatchMessageRequest,
+    P2ImChatMemberBotAddedV1,
     P2ImMessageReceiveV1,
 )
 from lark_oapi.event.callback.model.p2_card_action_trigger import (
@@ -32,6 +33,7 @@ ActionHandler = Callable[
     [dict[str, Any], str, str, str, str, dict[str, Any]], dict[str, Any]
 ]
 MessageHandler = Callable[[dict[str, Any]], None]
+BotAddedHandler = Callable[[dict[str, Any]], None]
 
 
 class FeishuTransport:
@@ -40,10 +42,12 @@ class FeishuTransport:
         config: Config,
         on_action: ActionHandler,
         on_message: MessageHandler | None = None,
+        on_bot_added: BotAddedHandler | None = None,
     ):
         self.config = config
         self.on_action = on_action
         self.on_message = on_message
+        self.on_bot_added = on_bot_added
         self._client = (
             lark.Client.builder()
             .app_id(config.app_id)
@@ -63,6 +67,7 @@ class FeishuTransport:
             lark.EventDispatcherHandler.builder("", "")
             .register_p2_card_action_trigger(self._on_card_action)
             .register_p2_im_message_receive_v1(self._on_message)
+            .register_p2_im_chat_member_bot_added_v1(self._on_bot_added)
             .build()
         )
         self._ws_client = lark.ws.Client(
@@ -199,6 +204,39 @@ class FeishuTransport:
             name="feishu-message",
             daemon=True,
         ).start()
+
+    def _on_bot_added(self, data: P2ImChatMemberBotAddedV1) -> None:
+        event = data.event
+        header = data.header if data else None
+        payload = {
+            "event_id": (header.event_id if header else "") or "",
+            "chat_id": (event.chat_id if event else "") or "",
+            "operator_open_id": (
+                event.operator_id.open_id if event and event.operator_id else ""
+            )
+            or "",
+            "name": (event.name if event else "") or "",
+        }
+        print(
+            f"[feishu] bot_added chat={payload['chat_id']} "
+            f"operator={payload['operator_open_id']}",
+            flush=True,
+        )
+        if self.on_bot_added is None:
+            return
+        threading.Thread(
+            target=self._safe_bot_added,
+            args=(payload,),
+            name="feishu-bot-added",
+            daemon=True,
+        ).start()
+
+    def _safe_bot_added(self, payload: dict[str, Any]) -> None:
+        try:
+            assert self.on_bot_added is not None
+            self.on_bot_added(payload)
+        except Exception as exc:
+            print(f"[feishu] bot-added handler failed: {exc}", flush=True)
 
     def _safe_message(self, payload: dict[str, Any]) -> None:
         try:

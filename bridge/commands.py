@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 MAX_TASK_CHARS = 4000
 _MENTION_RE = re.compile(r"@_user_\d+")
+HELP_ALIASES = {"help", "h", "?", "？", "菜单", "指令", "命令", "帮助"}
 
 HELP_TEXT = (
     "可用命令：\n"
@@ -31,11 +32,19 @@ def strip_mentions(text: str) -> str:
 
 def parse_command(text: str) -> Command:
     clean = strip_mentions(text)
-    if not clean.startswith("/"):
-        return Command("unknown", clean)
+    if not clean:
+        return Command("unknown", "")
     parts = clean.split(maxsplit=1)
-    name = parts[0][1:].strip().lower()
+    head = parts[0]
     arg = parts[1].strip() if len(parts) > 1 else ""
-    if name in {"run", "sessions", "progress", "stop", "help"}:
+    if clean.startswith("/"):
+        name = head[1:].strip().lower()
+    else:
+        name = head.strip().lower()
+        if name not in HELP_ALIASES:
+            return Command("unknown", clean)
+    if name in HELP_ALIASES:
+        return Command("help", arg)
+    if name in {"run", "sessions", "progress", "stop"}:
         return Command(name, arg)
     return Command("unknown", clean)
