@@ -11,6 +11,12 @@ All notable changes to this project are documented here.
   recognized command. `/run` without a task shows its usage.
 - Welcome + help card when the bot is added to a group (`im.chat.member.bot.added_v1`);
   unconfigured groups get setup instructions.
+- In-chat onboarding: an unconfigured group gets a setup card (Card 2.0 form) that
+  binds an existing project directory immediately, with no config edit or restart.
+  `/bind` and `/rebind` are available, and a periodic scan catches groups where
+  Feishu does not deliver `bot_added` (e.g. bot selected while creating the group).
+  Stale bindings from disbanded groups are released automatically when the same
+  project is bound to a new group.
 
 ## [0.2.0] — 2026-12-15
 

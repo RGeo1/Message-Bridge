@@ -8,7 +8,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from .card2 import card2, grey, hr, md
+from .card2 import (
+    card2,
+    form,
+    grey,
+    hr,
+    input_field,
+    md,
+    meta,
+    submit_button,
+)
 
 HELP_TOPICS: dict[str, dict[str, Any]] = {
     "run": {
@@ -56,6 +65,19 @@ HELP_TOPICS: dict[str, dict[str, Any]] = {
             "偏好保存在本机状态目录，重启后仍生效。",
         ],
     },
+    "bind": {
+        "title": "绑定项目",
+        "usage": "/bind <绝对路径>",
+        "summary": "把本群绑定到一个项目目录；通常由初始化卡自动完成。",
+        "examples": [
+            "@机器人 /bind E:\\项目\\Python项目\\我的项目",
+            "@机器人 E:\\项目\\Python项目\\我的项目",
+        ],
+        "notes": [
+            "只有白名单内的人可以绑定；目录必须已存在。",
+            "已绑定的群更换目录用 /rebind <路径>。",
+        ],
+    },
     "help": {
         "title": "/help 帮助",
         "usage": "/help [命令]",
@@ -65,7 +87,7 @@ HELP_TOPICS: dict[str, dict[str, Any]] = {
     },
 }
 
-_ORDER = ["run", "sessions", "stop", "progress", "help"]
+_ORDER = ["run", "sessions", "stop", "progress", "bind", "help"]
 
 
 def _topic_elements(topic: dict[str, Any]) -> list[dict[str, Any]]:
@@ -115,18 +137,66 @@ def help_card(
     return card2("使用说明", project_name, "blue", elements)
 
 
-def unconfigured_card() -> dict[str, Any]:
-    elements = [
-        md("我已加入本群，但本群还没有映射到项目，暂时不能发起会话。"),
-        md(
-            "**管理员配置**\n"
-            "1. 在 `config.toml` 的 `[projects]` 中添加本群 `chat_id`。\n"
-            "2. 确保发送人在 `allowed_open_ids` 白名单中。\n"
-            "3. 重启 `feishu-bridge serve`。"
+def setup_card(error: str = "") -> dict[str, Any]:
+    elements: list[dict[str, Any]] = []
+    if error:
+        elements.append(md(f"**{error}**"))
+    elements.extend(
+        [
+            md("欢迎使用 Feishu Dev Bridge。完成下面的配置后，就可以在手机上发起任务。"),
+            md(
+                "**① 项目开发目录（必填）**\n"
+                "填写项目根目录的绝对路径，例如 `E:\\项目\\Python项目\\我的项目`。"
+            ),
+            form(
+                "setup_form",
+                [
+                    input_field(
+                        "project_dir",
+                        "项目开发目录（绝对路径）",
+                    ),
+                    submit_button("完成初始化"),
+                ],
+            ),
+            grey(
+                "也可以直接 @我 发送目录路径完成绑定。"
+                "其他配置默认：权限 default、进度 auto（之后可用 /progress 调整）；"
+                "白名单由管理员在 config.toml 维护。"
+            ),
+        ]
+    )
+    return card2("初始化配置", "第 1 步 · 绑定项目目录", "orange", elements)
+
+
+def binding_done_card(project_name: str, path: str, chat_id: str) -> dict[str, Any]:
+    elements: list[dict[str, Any]] = [
+        *meta(
+            [
+                ("项目", project_name),
+                ("群", chat_id),
+                ("会话目录", path),
+                ("进度", "auto（默认）"),
+            ]
         ),
-        grey("配置完成后，@我 发 /help 即可查看命令。"),
+        hr(),
+        md(
+            "**现在可以**\n"
+            "- `@机器人 /run 实现 X` 发起任务\n"
+            "- `@机器人 /sessions` 查看会话\n"
+            "- `@机器人 /help` 查看全部命令"
+        ),
+        grey("绑定已保存，bridge 重启后仍生效；如需更换目录用 /rebind <路径>。"),
     ]
-    return card2("需要配置", "Feishu Dev Bridge", "orange", elements)
+    return card2("初始化完成", project_name, "green", elements)
+
+
+def no_permission_card(operator: str) -> dict[str, Any]:
+    elements = [
+        md("你的 open_id 不在白名单中，暂时不能初始化本群。"),
+        *meta([("open_id", operator or "（未知）"), ("需要", "加入 allowed_open_ids")]),
+        grey("请管理员在 config.toml 的 allowed_open_ids 中加入该 open_id 后重启 serve。"),
+    ]
+    return card2("无权限初始化", "Feishu Dev Bridge", "red", elements)
 
 
 def welcome_text(project_name: str) -> str:

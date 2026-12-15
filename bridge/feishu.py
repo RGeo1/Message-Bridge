@@ -17,6 +17,7 @@ import lark_oapi as lark
 from lark_oapi.api.im.v1 import (
     CreateMessageRequestBody,
     CreateMessageRequest,
+    ListChatRequest,
     PatchMessageRequestBody,
     PatchMessageRequest,
     P2ImChatMemberBotAddedV1,
@@ -270,6 +271,47 @@ class FeishuTransport:
                     self._update_threads.remove(current)
 
     # ------------------------------------------------------------------- REST
+
+    def chat_exists(self, chat_id: str) -> bool | None:
+        """Whether the bot still gets this group in its chat list.
+
+        Returns None when the lookup itself failed, so callers do not delete a
+        binding because of a transient network error.
+        """
+        try:
+            chats = self.list_chats()
+        except Exception as exc:
+            print(f"[feishu] chat lookup failed: {exc}", flush=True)
+            return None
+        return any(chat.get("chat_id") == chat_id for chat in chats)
+
+    def list_chats(self, page_size: int = 50) -> list[dict[str, str]]:
+        """List groups the bot is currently in (needs im:chat:readonly)."""
+        chats: list[dict[str, str]] = []
+        page_token: str | None = None
+        while True:
+            builder = ListChatRequest.builder().page_size(page_size)
+            if page_token:
+                builder = builder.page_token(page_token)
+            request = builder.build()
+            response = self._rest_call(
+                lambda request=request: self._client.im.v1.chat.list(request),
+                "查询群列表",
+            )
+            data = response.data
+            for chat in (data.items or []) if data else []:
+                chats.append(
+                    {
+                        "chat_id": str(chat.chat_id or ""),
+                        "name": str(chat.name or ""),
+                    }
+                )
+            if not data or not getattr(data, "has_more", False):
+                break
+            page_token = getattr(data, "page_token", None)
+            if not page_token:
+                break
+        return chats
 
     def _rest_call(self, fn: Any, what: str) -> Any:
         """Run a REST call with one retry for transient connection resets."""

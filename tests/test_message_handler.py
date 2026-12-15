@@ -11,6 +11,7 @@ class FakeTransport:
     def __init__(self):
         self.sent: list[tuple[str, str]] = []
         self.cards: list[tuple[str, dict]] = []
+        self.chat_alive: dict[str, bool] = {}
 
     def send_text(self, chat_id: str, text: str) -> None:
         self.sent.append((chat_id, text))
@@ -18,6 +19,9 @@ class FakeTransport:
     def send_card(self, chat_id: str, card: dict) -> str:
         self.cards.append((chat_id, card))
         return f"om_{len(self.cards)}"
+
+    def chat_exists(self, chat_id: str) -> bool | None:
+        return self.chat_alive.get(chat_id, True)
 
 
 def _card_text(card: dict) -> str:
@@ -167,10 +171,11 @@ def test_rejects_non_whitelisted_sender(tmp_path: Path):
     assert manager.submitted == []
 
 
-def test_rejects_unconfigured_chat(tmp_path: Path):
+def test_unconfigured_chat_gets_setup_card(tmp_path: Path):
     _, _, transport, handler = _setup(tmp_path)
     handler(_payload(chat_id="oc_other"))
-    assert "没有配置项目" in transport.sent[0][1]
+    assert transport.cards
+    assert transport.cards[0][1]["header"]["title"]["content"] == "初始化配置"
 
 
 def test_help_replies_with_commands(tmp_path: Path):
@@ -357,22 +362,131 @@ def test_bot_added_sends_welcome_and_help(tmp_path: Path):
     transport = FakeTransport()
     handler = make_bot_added_handler(config, transport)
 
-    handler({"chat_id": "oc_1"})
+    handler({"chat_id": "oc_1", "operator_open_id": "ou_ok"})
 
     assert transport.sent and "demo" in transport.sent[0][1]
     assert transport.cards
     assert transport.cards[0][1]["header"]["title"]["content"] == "使用说明"
 
 
-def test_bot_added_unconfigured_chat(tmp_path: Path):
+def test_bot_added_unconfigured_chat_sends_setup_card(tmp_path: Path):
     config = Config("app", "secret", tmp_path, allowed_open_ids={"ou_ok"})
     transport = FakeTransport()
     handler = make_bot_added_handler(config, transport)
 
-    handler({"chat_id": "oc_other"})
+    handler({"chat_id": "oc_other", "operator_open_id": "ou_ok"})
 
     assert transport.cards
-    assert transport.cards[0][1]["header"]["title"]["content"] == "需要配置"
+    assert transport.cards[0][1]["header"]["title"]["content"] == "初始化配置"
+
+
+def test_bot_added_non_whitelisted_operator(tmp_path: Path):
+    config = Config("app", "secret", tmp_path, allowed_open_ids={"ou_ok"})
+    transport = FakeTransport()
+    handler = make_bot_added_handler(config, transport)
+
+    handler({"chat_id": "oc_other", "operator_open_id": "ou_other"})
+
+    assert transport.cards
+    assert transport.cards[0][1]["header"]["title"]["content"] == "无权限初始化"
+
+
+def _unbound_setup(tmp_path: Path):
+    project = tmp_path / "target"
+    project.mkdir()
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={},
+        allowed_open_ids={"ou_ok"},
+        bindings_path=tmp_path / "bindings.json",
+    )
+    manager = FakeManager()
+    transport = FakeTransport()
+    handler = make_message_handler(
+        config, manager, transport, EventDeduper(tmp_path / "dedupe.json")
+    )
+    return project, config, transport, handler
+
+
+def test_unconfigured_group_path_message_binds(tmp_path: Path):
+    project, config, transport, handler = _unbound_setup(tmp_path)
+
+    handler(_payload(content=json.dumps({"text": f"@_user_1 {project}"})))
+
+    assert config.project_for_chat("oc_1")
+    assert transport.cards
+    assert transport.cards[-1][1]["header"]["title"]["content"] == "初始化完成"
+
+
+def test_unconfigured_group_plain_text_shows_setup_card(tmp_path: Path):
+    _, _, transport, handler = _unbound_setup(tmp_path)
+
+    handler(_payload(content=json.dumps({"text": "@_user_1 你好"})))
+
+    assert transport.cards
+    assert transport.cards[0][1]["header"]["title"]["content"] == "初始化配置"
+
+
+def test_unconfigured_group_invalid_path_shows_error(tmp_path: Path):
+    _, config, transport, handler = _unbound_setup(tmp_path)
+    missing = tmp_path / "missing"
+
+    handler(_payload(content=json.dumps({"text": f"@_user_1 {missing}"})))
+
+    assert config.project_for_chat("oc_1") is None
+    assert transport.cards
+    assert "不存在" in _card_text(transport.cards[0][1])
+
+
+def test_bind_reuses_project_when_old_chat_is_gone(tmp_path: Path):
+    project = tmp_path / "target"
+    project.mkdir()
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={str(project): "oc_old"},
+        allowed_open_ids={"ou_ok"},
+        bindings_path=tmp_path / "bindings.json",
+    )
+    transport = FakeTransport()
+    transport.chat_alive["oc_old"] = False
+    handler = make_message_handler(
+        config,
+        FakeManager(),
+        transport,
+        EventDeduper(tmp_path / "dedupe.json"),
+    )
+
+    handler(
+        _payload(
+            chat_id="oc_new",
+            content=json.dumps({"text": f"@_user_1 {project}"}),
+        )
+    )
+
+    assert config.project_for_chat("oc_new") == str(project.resolve())
+    assert config.project_for_chat("oc_old") is None
+    assert transport.cards[-1][1]["header"]["title"]["content"] == "初始化完成"
+
+
+def test_rebind_from_group(tmp_path: Path):
+    project, config, transport, handler = _unbound_setup(tmp_path)
+    handler(_payload(content=json.dumps({"text": f"@_user_1 {project}"})))
+    second = tmp_path / "second"
+    second.mkdir()
+
+    handler(
+        _payload(
+            content=json.dumps({"text": f"@_user_1 /rebind {second}"}),
+            message_id="om_rebind",
+        )
+    )
+
+    assert config.project_for_chat("oc_1") == str(second.resolve())
+    assert transport.cards[-1][1]["header"]["title"]["content"] == "初始化完成"
 
 
 def test_message_interaction_resets_progress_backoff(tmp_path: Path):

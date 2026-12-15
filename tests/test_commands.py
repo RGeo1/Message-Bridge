@@ -39,6 +39,13 @@ def test_help_aliases():
     assert parse_command("@_user_1 /help run") == Command("help", "run")
 
 
+def test_bind_and_rebind_commands():
+    assert parse_command("@_user_1 /bind E:\\demo") == Command("bind", "E:\\demo")
+    assert parse_command("@_user_1 /rebind E:\\demo") == Command(
+        "rebind", "E:\\demo"
+    )
+
+
 def test_plain_run_is_not_a_command():
     # Without a slash, only help aliases are recognized; plain text falls back
     # to the help card instead of starting a session by accident.

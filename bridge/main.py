@@ -18,8 +18,10 @@ from .claude_host import ClaudeHost
 from .config import Config, load_config
 from .control import ControlServer, request as control_request
 from .feishu import FeishuTransport
+from .help import binding_done_card, setup_card
 from .idempotency import EventDeduper
 from .message_handler import make_bot_added_handler, make_message_handler
+from .onboarding import OnboardingScanner, OnboardingState
 from .progress import ProgressController
 from .redact import redact_text
 from .router import (
@@ -290,6 +292,7 @@ def make_action_handler(
     notify: Callable[[str, str], None] | None = None,
     progress: ProgressController | None = None,
     manager_holder: dict[str, Any] | None = None,
+    transport_holder: dict[str, Any] | None = None,
 ):
     def handle(
         value: dict[str, Any],
@@ -338,6 +341,33 @@ def make_action_handler(
             return {
                 "ok": True,
                 "toast": {"type": "success", "content": f"已停止 {short_id}"},
+            }
+
+        form_value = action_payload.get("form_value") or {}
+        if "project_dir" in form_value:
+            if event_id and not deduper.check_and_add(event_id):
+                return {"ok": True, "toast": {"type": "info", "content": "已处理"}}
+            try:
+                transport = (transport_holder or {}).get("transport")
+                project = config.bind_project(
+                    chat_id,
+                    str(form_value.get("project_dir") or ""),
+                    is_chat_alive=(
+                        transport.chat_exists if transport is not None else None
+                    ),
+                )
+            except Exception as exc:
+                return {
+                    "ok": False,
+                    "toast": {"type": "error", "content": "初始化失败"},
+                    "update": setup_card(str(exc)),
+                }
+            return {
+                "ok": True,
+                "toast": {"type": "success", "content": "初始化完成"},
+                "update": binding_done_card(
+                    Path(project).name, project, chat_id
+                ),
             }
 
         pending_id = str(value.get("pending_id") or "")
@@ -734,6 +764,7 @@ def _make_transport(
         notify=notify,
         progress=progress,
         manager_holder=manager_holder,
+        transport_holder=holder,
     )
     transport = FeishuTransport(config, handler)
     holder["transport"] = transport
@@ -829,10 +860,28 @@ def cmd_serve(args: argparse.Namespace) -> int:
     progress.attach(transport)
     manager = SessionManager(config, transport, store, broker, progress=progress)
     manager_holder["manager"] = manager
+    onboarding = OnboardingState(config.state_dir / "onboarding.json")
     transport.on_message = make_message_handler(
-        config, manager, transport, deduper, progress=progress
+        config,
+        manager,
+        transport,
+        deduper,
+        progress=progress,
+        onboarding=onboarding,
     )
-    transport.on_bot_added = make_bot_added_handler(config, transport)
+    transport.on_bot_added = make_bot_added_handler(
+        config, transport, onboarding=onboarding
+    )
+    scanner = (
+        OnboardingScanner(
+            config,
+            transport,
+            onboarding,
+            interval_s=config.onboarding_scan_interval_s,
+        )
+        if config.onboarding_scan
+        else None
+    )
     control: ControlServer | None = None
 
     async def run() -> None:
@@ -842,6 +891,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
         broker.bind_loop(loop)
         manager.bind_loop(loop)
         transport.start()
+        if scanner is not None:
+            scanner.start()
         control = ControlServer(
             config.state_dir,
             config,
@@ -857,6 +908,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
         try:
             await stop_event.wait()
         finally:
+            if scanner is not None:
+                scanner.stop()
             control.stop()
             manager.shutdown()
             transport.stop()

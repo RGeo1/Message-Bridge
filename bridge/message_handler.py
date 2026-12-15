@@ -7,6 +7,7 @@ submit, REST replies) never stalls the long-connection callback.
 from __future__ import annotations
 
 import json
+import re
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
@@ -14,7 +15,13 @@ from typing import TYPE_CHECKING, Any, Callable
 from .commands import HELP_TEXT, MAX_TASK_CHARS, parse_command
 from .config import PROGRESS_MODES, PROGRESS_STYLES, Config
 from .feishu import FeishuTransport
-from .help import help_card, unconfigured_card, welcome_text
+from .help import (
+    binding_done_card,
+    help_card,
+    no_permission_card,
+    setup_card,
+    welcome_text,
+)
 from .idempotency import EventDeduper
 
 if TYPE_CHECKING:
@@ -34,6 +41,19 @@ def _message_text(payload: MessagePayload) -> str:
     return str(data)
 
 
+def _looks_like_path(text: str) -> bool:
+    value = str(text or "").strip().strip('"').strip("'")
+    if not value:
+        return False
+    if value.startswith("~"):
+        return True
+    if re.match(r"^[A-Za-z]:[\\/]", value):
+        return True
+    if value.startswith("\\\\") or value.startswith("//"):
+        return True
+    return value.startswith("/") and len(value) > 1
+
+
 def _has_bot_mention(payload: MessagePayload) -> bool:
     for mention in payload.get("mentions") or []:
         if isinstance(mention, dict) and mention.get("mentioned_type") == "bot":
@@ -47,6 +67,7 @@ def make_message_handler(
     transport: FeishuTransport,
     deduper: EventDeduper,
     progress: Any = None,
+    onboarding: Any = None,
 ) -> Callable[[MessagePayload], None]:
     def reply(chat_id: str, text: str) -> None:
         try:
@@ -64,6 +85,34 @@ def make_message_handler(
         except Exception as exc:
             print(f"[bridge] help card failed: {exc}", flush=True)
             reply(chat_id, f"项目：{project_name}\n\n{HELP_TEXT}")
+
+    def send_card(chat_id: str, card: dict[str, Any]) -> None:
+        try:
+            transport.send_card(chat_id, card)
+        except Exception as exc:
+            print(f"[bridge] card send failed: {exc}", flush=True)
+
+    def send_setup(chat_id: str, error: str = "") -> None:
+        if onboarding is not None:
+            onboarding.mark_sent(chat_id)
+        send_card(chat_id, setup_card(error))
+
+    def bind(chat_id: str, path: str, *, rebind: bool) -> str | None:
+        try:
+            project = config.bind_project(
+                chat_id,
+                path,
+                rebind=rebind,
+                is_chat_alive=transport.chat_exists,
+            )
+        except Exception as exc:
+            send_setup(chat_id, str(exc))
+            return None
+        send_card(
+            chat_id,
+            binding_done_card(Path(project).name, project, chat_id),
+        )
+        return project
 
     def handle(payload: MessagePayload) -> None:
         chat_id = str(payload.get("chat_id") or "")
@@ -89,13 +138,41 @@ def make_message_handler(
         if progress is not None:
             progress.note_interaction()
 
+        text = _message_text(payload)
+        command = parse_command(text)
         project = config.project_for_chat(chat_id)
+
         if not project:
-            reply(chat_id, "本群没有配置项目；请在 config.toml 的 [projects] 中添加本群 chat_id。")
+            if command.name in {"bind", "rebind"}:
+                target = command.arg.strip()
+                if not target:
+                    send_setup(chat_id, "请填写项目开发目录的绝对路径。")
+                    return
+                bind(chat_id, target, rebind=command.name == "rebind")
+                return
+            if _looks_like_path(command.arg):
+                bind(chat_id, command.arg.strip(), rebind=False)
+                return
+            send_setup(chat_id)
             return
 
-        command = parse_command(_message_text(payload))
         project_name = Path(project).name
+
+        if command.name == "bind":
+            target = command.arg.strip()
+            if not target:
+                reply(chat_id, "用法：/bind <项目绝对路径>")
+                return
+            bind(chat_id, target, rebind=False)
+            return
+
+        if command.name == "rebind":
+            target = command.arg.strip()
+            if not target:
+                reply(chat_id, "用法：/rebind <项目绝对路径>")
+                return
+            bind(chat_id, target, rebind=True)
+            return
 
         if command.name == "help":
             topic = command.arg.strip().lower() or None
@@ -228,20 +305,29 @@ def make_message_handler(
 
 
 def make_bot_added_handler(
-    config: Config, transport: FeishuTransport
+    config: Config, transport: FeishuTransport, onboarding: Any = None
 ) -> Callable[[dict[str, Any]], None]:
-    """Send a welcome + help card when the bot is added to a group."""
+    """Send the setup card (or welcome + help) when the bot is added."""
 
     def handle(payload: dict[str, Any]) -> None:
         chat_id = str(payload.get("chat_id") or "")
         if not chat_id:
             return
+        operator = str(payload.get("operator_open_id") or "")
+        if config.allowed_open_ids and operator not in config.allowed_open_ids:
+            try:
+                transport.send_card(chat_id, no_permission_card(operator))
+            except Exception as exc:
+                print(f"[bridge] permission card failed: {exc}", flush=True)
+            return
         project = config.project_for_chat(chat_id)
         if not project:
+            if onboarding is not None:
+                onboarding.mark_sent(chat_id)
             try:
-                transport.send_card(chat_id, unconfigured_card())
+                transport.send_card(chat_id, setup_card())
             except Exception as exc:
-                print(f"[bridge] welcome card failed: {exc}", flush=True)
+                print(f"[bridge] setup card failed: {exc}", flush=True)
             return
         project_name = Path(project).name
         try:
