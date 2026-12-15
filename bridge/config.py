@@ -74,6 +74,20 @@ class Config:
                 continue
         return self.default_chat_id
 
+    def project_for_chat(self, chat_id: str) -> str | None:
+        """Map an incoming message's chat back to its project root.
+
+        One group maps to one project; if a chat is configured twice, the first
+        entry in config order wins.
+        """
+        target = str(chat_id or "").strip()
+        if not target:
+            return None
+        for raw_path, mapped in self.project_chats.items():
+            if mapped == target:
+                return raw_path
+        return None
+
     def project_name(self, project: str | Path) -> str:
         return Path(project).resolve().name
 

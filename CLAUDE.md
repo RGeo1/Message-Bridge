@@ -4,9 +4,9 @@
 
 ## 当前阶段
 
-**0.1.0 已发布到 main**（2026-12-14，PR #1 合并，CI green）。**0.2.0 Phase D 多问题卡已完成**（2026-12-15，单卡多问题、单选/多选混用、每题自由补充与选项互斥、表单下拉+输入一次提交；72 tests）。计划见 `docs/plans/2026-12-15-multi-question-plan.md`。
+**0.1.0 已发布到 main**（2026-12-14，PR #1 合并，CI green）。**0.2.0 Phase D 多问题卡已完成**（2026-12-15，单卡多问题、单选/多选混用、每题自由补充与选项互斥、表单下拉+输入一次提交）。**0.2.0 Phase A 已完成（2026-12-15，分支待合并）**：`im.message.receive_v1` kill-gate 通过，群 @机器人 支持 `/run`、`/sessions`、`/help`；`/stop` 留到 Phase C。92 tests。计划见 `docs/plans/2026-12-15-0.2.0-phase-a-plan.md`，记录见 `docs/record/2026-12-15-phase-a-*.md`。
 
-**下一步：0.2.0 Phase A kill-gate**——飞书订阅 `im.message.receive_v1` + 群 @机器人 消息权限，验证长连接能收到 @消息；通过后再实现 `/run`。详见 `docs/PLAND.md` 4.1。
+**下一步：Phase A 分支评审 + PR 合并，然后进入 0.2.0 Phase B（手机看进度）**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
 
@@ -18,7 +18,7 @@ C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.tr
 
 ## KILL 线
 
-2026-12-19 前，若「Claude 停下 → 卡片送达 → 点选 → 续跑」无法连续 10 次 < 15 秒，或卡片回调无法在无公网 IP 下到达本地进程，则降级为单向通知（Approach B）+ SSH/Remote Control 兜底。
+2026-12-19 前，若「Claude 停下 → 卡片送达 → 点选 → 续跑」无法连续 10 次 < 15 秒，或卡片回调无法在无公网 IP 下到达本地进程，则降级为单向通知（Approach B）+ SSH/Remote Control 兜底。**已于 2026-12-14 通过（10/10，avg 4.01s）。**
 
 ## 约束
 
