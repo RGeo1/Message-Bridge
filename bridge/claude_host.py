@@ -57,6 +57,40 @@ in this headless session and will be rejected. Permission requests and plan
 approval are handled by the bridge automatically.
 """
 
+MAX_QUESTIONS = 5
+MAX_OPTIONS = 5
+
+
+def normalize_multi_questions(questions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Validate and normalize an ask_user `questions` array."""
+    if not isinstance(questions, list):
+        raise ValueError("questions 必须是数组")
+    if len(questions) > MAX_QUESTIONS:
+        raise ValueError(f"最多支持 {MAX_QUESTIONS} 个问题")
+    normalized: list[dict[str, Any]] = []
+    for item in questions:
+        if not isinstance(item, dict):
+            raise ValueError("questions 格式无效")
+        question = str(item.get("question") or "").strip()
+        options = [str(option) for option in (item.get("options") or [])]
+        if not question or not options:
+            raise ValueError("每题都需要 question 和 options")
+        if len(options) > MAX_OPTIONS:
+            raise ValueError(f"每题最多支持 {MAX_OPTIONS} 个选项")
+        multi = bool(item.get("multi_select"))
+        normalized.append(
+            {
+                "question": question,
+                "options": options,
+                "multi_select": multi,
+                "allow_free_text": bool(item.get("allow_free_text")),
+                "selected": [] if multi else None,
+            }
+        )
+    if not normalized:
+        raise ValueError("questions 不能为空")
+    return normalized
+
 
 class ClaudeHost:
     def __init__(
@@ -329,28 +363,10 @@ class ClaudeHost:
     async def _ask_multi_question(
         self, questions: list[dict[str, Any]]
     ) -> dict[str, Any]:
-        if len(questions) > 5:
-            return _tool_text("（最多支持 5 个问题）")
-        normalized: list[dict[str, Any]] = []
-        for item in questions:
-            if not isinstance(item, dict):
-                return _tool_text("（questions 格式无效）")
-            question = str(item.get("question") or "").strip()
-            options = [str(option) for option in (item.get("options") or [])]
-            if not question or not options:
-                return _tool_text("（每题都需要 question 和 options）")
-            if len(options) > 5:
-                return _tool_text("（每题最多支持 5 个选项）")
-            multi = bool(item.get("multi_select"))
-            normalized.append(
-                {
-                    "question": question,
-                    "options": options,
-                    "multi_select": multi,
-                    "allow_free_text": bool(item.get("allow_free_text")),
-                    "selected": [] if multi else None,
-                }
-            )
+        try:
+            normalized = normalize_multi_questions(questions)
+        except ValueError as exc:
+            return _tool_text(f"（{exc}）")
 
         pending = self.broker.create(
             "multi_question",

@@ -535,6 +535,105 @@ def test_multi_question_free_text_missing_is_rejected(tmp_path: Path):
     assert "请回答所有问题" in result["update"]["elements"][0]["content"]
 
 
+def test_multi_question_mixed_modes_in_one_card(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "multi_question",
+        "s1",
+        "c1",
+        {
+            "project": "demo",
+            "questions": [
+                {
+                    "question": "q1",
+                    "options": ["A", "B"],
+                    "multi_select": False,
+                    "allow_free_text": False,
+                    "selected": None,
+                },
+                {
+                    "question": "q2",
+                    "options": ["X", "Y"],
+                    "multi_select": True,
+                    "allow_free_text": False,
+                    "selected": [],
+                },
+                {
+                    "question": "q3",
+                    "options": ["P", "Q"],
+                    "multi_select": False,
+                    "allow_free_text": True,
+                    "selected": None,
+                },
+                {
+                    "question": "q4",
+                    "options": ["M", "N"],
+                    "multi_select": True,
+                    "allow_free_text": True,
+                    "selected": [],
+                },
+            ],
+        },
+        ttl_s=60,
+    )
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    handler({"pending_id": pending.id, "choice": "pick:0:0"}, "ou_ok", "e1", "c", "m")
+    handler({"pending_id": pending.id, "choice": "toggle:1:0"}, "ou_ok", "e2", "c", "m")
+    handler({"pending_id": pending.id, "choice": "toggle:1:1"}, "ou_ok", "e3", "c", "m")
+    handler({"pending_id": pending.id, "choice": "pick:2:1"}, "ou_ok", "e4", "c", "m")
+    handler({"pending_id": pending.id, "choice": "toggle:3:0"}, "ou_ok", "e5", "c", "m")
+    result = handler(
+        {"pending_id": pending.id, "choice": "submit"},
+        "ou_ok",
+        "e6",
+        "c",
+        "m",
+        {
+            "form_value": {"answer_2": "自定义C", "answer_3": "补充D"},
+            "value": {},
+        },
+    )
+
+    assert result["ok"] is True
+    assert store.get(pending.id).status == "claimed"
+    answer = json.loads(store.get(pending.id).answer.split(":", 1)[1])
+    assert answer["answers"] == [
+        {"selected": [0], "text": ""},
+        {"selected": [0, 1], "text": ""},
+        {"selected": [], "text": "自定义C"},
+        {"selected": [], "text": "补充D"},
+    ]
+    content = result["update"]["elements"][0]["content"]
+    assert "A" in content and "X" in content and "Y" in content
+    assert "自定义C" in content and "补充D" in content
+
+
+def test_multi_question_duplicate_submit_is_idempotent(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = _multi_question_pending(store)
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    handler({"pending_id": pending.id, "choice": "pick:0:0"}, "ou_ok", "e1", "c", "m")
+    handler({"pending_id": pending.id, "choice": "toggle:1:0"}, "ou_ok", "e2", "c", "m")
+    first = handler(
+        {"pending_id": pending.id, "choice": "submit"}, "ou_ok", "e3", "c", "m"
+    )
+    assert first["ok"] is True
+    answer = store.get(pending.id).answer
+
+    second = handler(
+        {"pending_id": pending.id, "choice": "submit"}, "ou_ok", "e4", "c", "m"
+    )
+    assert second["ok"] is True
+    assert store.get(pending.id).status == "claimed"
+    assert store.get(pending.id).answer == answer
+
+
 def test_tool_result_keeps_the_users_exact_answer():
     value = "token=" + "abc" + "-123"
     result = _tool_text(value)
