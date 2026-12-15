@@ -16,9 +16,9 @@
 
 **群内初始化已完成并合并（2026-12-16，PR #12）**：新群自动发初始化卡，填项目目录即绑定（无需重启）；`/bind`、`/rebind`；扫描兜底飞书不投递 bot_added 的建群方式；旧群解散后自动释放绑定。173 tests，真实流程 E2E 通过。记录见 `docs/record/2026-12-16-in-chat-onboarding.md`。
 
-**0.3.0 发版中（2026-12-16，`release/0.3.0`）**：wheel/sdist 已构建，干净 venv 安装验证通过；版本单一来源 `bridge.__version__`；CI 增加 build job；autostart 支持 wheel 安装。174 tests。合并后打 tag `v0.3.0` 并创建 GitHub Release 附件。
+**0.3.0 已发布（2026-12-16，PR #13，tag `v0.3.0`）**：wheel/sdist + GitHub Release；版本单一来源 `bridge.__version__`；CI 增加 build job；autostart 支持 wheel 安装。174 tests。
 
-**下一步：0.3.0 合并与 Release；之后按需多 IM / 多 agent**。详见 `docs/PLAND.md` 4.1。
+**下一步（按需）：0.4.0 多 IM / 0.5.0 多 agent；无紧急任务**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
 

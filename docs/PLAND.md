@@ -4,8 +4,8 @@
 > 每次阶段推进、发版、重要决策或 PR 合并后必须更新本文件（约束见 CLAUDE.md）。
 
 最后更新：2026-12-16
-当前版本：0.3.0（发版中；wheel/sdist 已构建验证）
-当前分支：`release/0.3.0`
+当前版本：0.3.0（已发布，tag `v0.3.0`，GitHub Release 含 wheel/sdist）
+当前分支：`main` @ `e61e490`
 
 ---
 
@@ -69,22 +69,22 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | 0.3.0（发版中；wheel/sdist 已构建并在干净 venv 验证） |
-| 分支 / HEAD | `release/0.3.0`（基于 `main` @ `455ad21`） |
-| 远程 | 分支未推送 |
-| CI | 发版分支待跑；本地 174 tests 全绿 |
+| 当前版本 | 0.3.0（已发布；tag `v0.3.0`；GitHub Release 含 wheel/sdist） |
+| 分支 / HEAD | `main` @ `e61e490` |
+| 远程 | `origin/main` 同步；`v0.3.0` 已推送 |
+| CI | green（PR #13：pytest 174 tests 34s + build 44s） |
 | 本地测试 | 174 passed |
-| 工作区 | 打包/版本/文档更新，待提交 |
-| 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C）、#9（Card 2.0）、#10（0.2.0 发版）、#11（帮助卡）、#12（群内初始化） |
+| 工作区 | 同步状态文档更新，待提交 |
+| 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C）、#9（Card 2.0）、#10（0.2.0 发版）、#11（帮助卡）、#12（群内初始化）、#13（0.3.0 分发） |
 | 运行形态 | `bridge serve` 常驻 + Card 2.0 卡片 + 群内初始化 + 群 @机器人 命令 + 自适应进度 + 单会话停止 |
-| 当前阶段 | 0.3.0 分发打包：wheel/sdist 构建与干净环境验证完成，待 PR/发版 |
+| 当前阶段 | 0.3.0 已发布（wheel/sdist + GitHub Release）；下一步按需多 IM / 多 agent |
 
 ### 4.1 恢复上下文（重置会话后从这里开始）
 
-- **0.2.0 已发布**；命令可发现性与群内初始化已合并；0.3.0 发版提交在 `release/0.3.0`。
-- 测试基线：`pytest -q` → 174 passed。
-- 0.3.0 wheel/sdist 已用 `uv build` 构建，干净 venv 安装验证通过（版本 0.3.0、`--help`、`status`、`autostart status`）。
-- **下一步**：0.3.0 PR 合并 → tag `v0.3.0` → GitHub Release 附件（wheel/sdist）。
+- **0.3.0 已发布**：PR #13 合并（`e61e490`），tag `v0.3.0`，GitHub Release 含 wheel/sdist。
+- 测试基线：`pytest -q` → 174 passed；CI 同时跑 build job。
+- **下一步（按需）**：0.4.0 多 IM（ChannelAdapter）或 0.5.0 多 agent；无紧急任务。
+- 安装：GitHub Release 的 `feishu_develop_bridge-0.3.0-py3-none-any.whl`，需要 Python 3.14+。
 - 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。
 - Phase B 关键文件：`bridge/progress.py`（自适应与偏好）、`bridge/activity.py`（本机空闲）、`bridge/claude_host.py`（进度钩子）、`bridge/message_handler.py`（`/progress`）、`docs/plans/2026-12-15-0.2.0-phase-b-plan.md`。
 - 进度卡行为：E2E 记录 `docs/record/2026-12-15-phase-b-e2e.md`；首个里程碑立即发送，之后 milestones 模式 10s 防抖。
@@ -124,7 +124,7 @@
 | 2026-12-15 | 0.2.0 发版 | bump 0.1.0 → 0.2.0、CHANGELOG、tag | PASS，PR #10 + `v0.2.0` | `CHANGELOG.md` |
 | 2026-12-15 | 命令可发现性 | 帮助卡、别名、未知命令兜底、入群欢迎 | PASS，PR #11（150 tests） | `2026-12-15-help-discovery.md` |
 | 2026-12-16 | 群内初始化 | 发目录即绑定、初始化卡、扫描兜底、旧群失效自动解绑 | PASS，PR #12（173 tests） | `2026-12-16-in-chat-onboarding.md` |
-| 2026-12-16 | 0.3.0 分发 | wheel/sdist、干净 venv 安装、CI build、autostart wheel 修复 | 构建验证 PASS，发版中 | 本次提交 |
+| 2026-12-16 | 0.3.0 分发 | wheel/sdist、干净 venv 安装、CI build、autostart wheel 修复 | PASS，PR #13 + `v0.3.0` Release | `2026-12-16-0.3.0-release.md` |
 
 ---
 
@@ -135,7 +135,7 @@
 | 0.1.0 | 可用的远程 HITL | 权限/问题/计划、多会话、双群、自启、本地进度、CI | ✅ 已发布 |
 | 0.1.x | 多问题卡 | 一卡多题、单选/多选混用、每题自由补充（下拉+输入，与选项互斥）、混合场景覆盖、一次提交 | 并入 0.2.0（不发 0.1.1） |
 | 0.2.0 | 完整远程控制 | 手机发起任务、手机看进度、手机停止、Card 2.0 | ✅ 已发布 |
-| 0.3.0 | 分发 | wheel/sdist、干净环境安装、可选包索引、发布流程 | 构建验证完成，发版中 |
+| 0.3.0 | 分发 | wheel/sdist、干净环境安装、GitHub Release | ✅ 已发布 |
 | 0.4.0 | 多 IM | ChannelAdapter；企业微信/Slack/Telegram | 按需 |
 | 0.5.0 | 多 agent | AgentAdapter；Codex/Antigravity/DSH 等 | 按需 |
 | 0.6.0 | 团队/增强 | 多用户、权限、队列、附件等 | 可选 |
@@ -328,6 +328,7 @@
 | 2026-12-15 | 卡片迁移 Card 2.0；表单提交按 card message_id 反查 pending | `2026-12-15-card-v2-ui.md` |
 | 2026-12-15 | `ask_user` 子 schema 补 `allow_free_text`；REST 发送加一次重试 | 同上 |
 | 2026-12-16 | 群内初始化：动态绑定写 bindings.json；扫描兜底 bot_added；旧群失效自动解绑 | `2026-12-16-in-chat-onboarding.md` |
+| 2026-12-16 | 0.3.0 起提供 wheel/sdist；版本单一来源 `bridge.__version__`；GitHub Release | `2026-12-16-0.3.0-release.md` |
 | 2026-12-15 | 多问题卡并入 0.2.0，不单独发 0.1.1 | 本次规划 |
 
 ---
