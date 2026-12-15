@@ -1,0 +1,138 @@
+"""Handle Feishu `im.message.receive_v1` events for Phase A group commands.
+
+Runs on a worker thread spawned by FeishuTransport, so blocking work (session
+submit, REST replies) never stalls the long-connection callback.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Callable
+
+from .commands import HELP_TEXT, MAX_TASK_CHARS, parse_command
+from .config import Config
+from .feishu import FeishuTransport
+from .idempotency import EventDeduper
+
+if TYPE_CHECKING:
+    from .session_manager import SessionManager
+
+MessagePayload = dict[str, Any]
+
+
+def _message_text(payload: MessagePayload) -> str:
+    raw = payload.get("content") or ""
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return str(raw)
+    if isinstance(data, dict):
+        return str(data.get("text") or "")
+    return str(data)
+
+
+def _has_bot_mention(payload: MessagePayload) -> bool:
+    for mention in payload.get("mentions") or []:
+        if isinstance(mention, dict) and mention.get("mentioned_type") == "bot":
+            return True
+    return False
+
+
+def make_message_handler(
+    config: Config,
+    manager: "SessionManager",
+    transport: FeishuTransport,
+    deduper: EventDeduper,
+) -> Callable[[MessagePayload], None]:
+    def reply(chat_id: str, text: str) -> None:
+        try:
+            transport.send_text(chat_id, text)
+        except Exception as exc:  # never let a reply failure kill the worker
+            print(f"[bridge] message reply failed: {exc}", flush=True)
+
+    def handle(payload: MessagePayload) -> None:
+        chat_id = str(payload.get("chat_id") or "")
+        message_id = str(payload.get("message_id") or "")
+        event_id = str(payload.get("event_id") or "")
+
+        # Only group text messages from humans that actually mention the bot.
+        if payload.get("sender_type") != "user":
+            return
+        if payload.get("message_type") != "text":
+            return
+        if payload.get("chat_type") != "group":
+            return
+        if not _has_bot_mention(payload):
+            return
+        if not deduper.check_and_add(message_id or event_id):
+            return
+
+        sender = str(payload.get("sender_open_id") or "")
+        if sender not in config.allowed_open_ids:
+            reply(chat_id, "无权限：该操作人不在白名单。")
+            return
+
+        project = config.project_for_chat(chat_id)
+        if not project:
+            reply(chat_id, "本群没有配置项目；请在 config.toml 的 [projects] 中添加本群 chat_id。")
+            return
+
+        command = parse_command(_message_text(payload))
+        project_name = Path(project).name
+
+        if command.name == "help":
+            reply(chat_id, f"项目：{project_name}\n\n{HELP_TEXT}")
+            return
+
+        if command.name == "run":
+            task = command.arg.strip()
+            if not task:
+                reply(chat_id, "用法：/run <任务>")
+                return
+            if len(task) > MAX_TASK_CHARS:
+                reply(
+                    chat_id,
+                    f"任务太长：{len(task)} 字符，上限 {MAX_TASK_CHARS}。",
+                )
+                return
+            try:
+                record = manager.submit(project, task)
+            except Exception as exc:
+                reply(chat_id, f"提交失败：{exc}")
+                return
+            short_id = str(record.get("id") or "")[:8]
+            display = str(record.get("display_name") or project_name)
+            reply(chat_id, f"已提交：{display}（{short_id}）")
+            return
+
+        if command.name == "sessions":
+            records = [item for item in manager.list() if item.get("chat_id") == chat_id]
+            if not records:
+                reply(chat_id, "本群暂无会话。")
+                return
+            now = time.time()
+            lines = ["本群会话："]
+            for item in records[-10:]:
+                elapsed = int(max(0.0, now - float(item.get("started_at") or now)))
+                lines.append(
+                    f"{str(item.get('id') or '')[:8]}  {item.get('state')}  "
+                    f"{elapsed}s  {item.get('display_name') or ''}"
+                )
+            reply(chat_id, "\n".join(lines))
+            return
+
+        if command.name == "stop":
+            reply(chat_id, "停止功能将在 Phase C 提供。")
+            return
+
+        reply(chat_id, f"未知命令。\n\n{HELP_TEXT}")
+
+    def safe_handle(payload: MessagePayload) -> None:
+        try:
+            handle(payload)
+        except Exception as exc:  # the transport also guards, this adds context
+            print(f"[bridge] message handler failed: {exc}", flush=True)
+
+    return safe_handle

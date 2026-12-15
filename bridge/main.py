@@ -19,6 +19,7 @@ from .config import Config, load_config
 from .control import ControlServer, request as control_request
 from .feishu import FeishuTransport
 from .idempotency import EventDeduper
+from .message_handler import make_message_handler
 from .redact import redact_text
 from .router import (
     done_card,
@@ -760,6 +761,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     broker = PendingBroker(store)
     transport = _make_transport(config, broker, store, deduper)
     manager = SessionManager(config, transport, store, broker)
+    transport.on_message = make_message_handler(config, manager, transport, deduper)
     control: ControlServer | None = None
 
     async def run() -> None:

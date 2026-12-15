@@ -8,6 +8,7 @@ thread after the callback response is acked.
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from typing import Any, Callable
@@ -18,6 +19,7 @@ from lark_oapi.api.im.v1 import (
     CreateMessageRequest,
     PatchMessageRequestBody,
     PatchMessageRequest,
+    P2ImMessageReceiveV1,
 )
 from lark_oapi.event.callback.model.p2_card_action_trigger import (
     P2CardActionTrigger,
@@ -29,12 +31,19 @@ from .config import Config
 ActionHandler = Callable[
     [dict[str, Any], str, str, str, str, dict[str, Any]], dict[str, Any]
 ]
+MessageHandler = Callable[[dict[str, Any]], None]
 
 
 class FeishuTransport:
-    def __init__(self, config: Config, on_action: ActionHandler):
+    def __init__(
+        self,
+        config: Config,
+        on_action: ActionHandler,
+        on_message: MessageHandler | None = None,
+    ):
         self.config = config
         self.on_action = on_action
+        self.on_message = on_message
         self._client = (
             lark.Client.builder()
             .app_id(config.app_id)
@@ -53,6 +62,7 @@ class FeishuTransport:
         handler = (
             lark.EventDispatcherHandler.builder("", "")
             .register_p2_card_action_trigger(self._on_card_action)
+            .register_p2_im_message_receive_v1(self._on_message)
             .build()
         )
         self._ws_client = lark.ws.Client(
@@ -141,6 +151,61 @@ class FeishuTransport:
                 thread.start()
 
         return P2CardActionTriggerResponse(payload)
+
+    def _on_message(self, data: P2ImMessageReceiveV1) -> None:
+        """Normalize a `im.message.receive_v1` event and log it quickly."""
+        event = data.event
+        message = event.message if event else None
+        sender = event.sender if event else None
+        sender_id = sender.sender_id if sender else None
+        header = data.header if data else None
+        payload = {
+            "event_id": (header.event_id if header else "") or "",
+            "message_id": (message.message_id if message else "") or "",
+            "chat_id": (message.chat_id if message else "") or "",
+            "chat_type": (message.chat_type if message else "") or "",
+            "message_type": (message.message_type if message else "") or "",
+            "sender_type": (sender.sender_type if sender else "") or "",
+            "sender_open_id": (sender_id.open_id if sender_id else "") or "",
+            "content": (message.content if message else "") or "",
+            "mentions": [
+                {
+                    "key": mention.key or "",
+                    "name": mention.name or "",
+                    "open_id": mention.id.open_id if mention.id else "",
+                    "mentioned_type": mention.mentioned_type or "",
+                }
+                for mention in ((message.mentions if message else None) or [])
+            ],
+        }
+        print(
+            f"[feishu] message event={payload['event_id']} chat={payload['chat_id']} "
+            f"chat_type={payload['chat_type']} sender={payload['sender_open_id']} "
+            f"sender_type={payload['sender_type']} msg={payload['message_id']} "
+            f"type={payload['message_type']} len={len(payload['content'])}",
+            flush=True,
+        )
+        if os.environ.get("BRIDGE_DEBUG_EVENTS"):
+            print(
+                f"[feishu] message content={payload['content']} "
+                f"mentions={payload['mentions']}",
+                flush=True,
+            )
+        if self.on_message is None:
+            return
+        threading.Thread(
+            target=self._safe_message,
+            args=(payload,),
+            name="feishu-message",
+            daemon=True,
+        ).start()
+
+    def _safe_message(self, payload: dict[str, Any]) -> None:
+        try:
+            assert self.on_message is not None
+            self.on_message(payload)
+        except Exception as exc:  # never let a bridge bug kill the ws loop
+            print(f"[feishu] message handler failed: {exc}", flush=True)
 
     def _safe_update(self, message_id: str, card: dict[str, Any]) -> None:
         started = time.time()

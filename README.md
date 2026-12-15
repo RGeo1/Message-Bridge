@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：0.1.0 已发布到 main（2026-12-14）；多问题卡、单选/多选/自由文本/下拉表单已合并（2026-12-15），CI green（72 tests）。下一步 0.2.0 Phase A：手机 @机器人 `/run` 发起任务，先做飞书 `im.message.receive_v1` 事件订阅 kill-gate。总计划见 `docs/PLAND.md`。
+**状态**：0.1.0 已发布到 main（2026-12-14）；多问题卡与 0.2.0 Phase A（手机 @机器人 `/run`）已在 `feat/phase-a-message-entry` 完成（2026-12-15），CI green（92 tests）。下一步 0.2.0 Phase B：手机看进度。总计划见 `docs/PLAND.md`。
 
 ## 目标
 
@@ -78,6 +78,24 @@ python -m bridge.main autostart off
 ```
 
 配置在 `%LOCALAPPDATA%\feishu-dev-bridge\config.toml`（项目根 → 群、白名单、超时）；状态与 pending 也在同一目录。
+
+### 手机 @机器人
+
+`serve` 常驻时，在项目群 @机器人 发送文本命令：
+
+| 命令 | 作用 |
+|---|---|
+| `/run <任务>` | 在当前群对应的项目里开新会话，回“已提交”及短 id |
+| `/sessions` | 列出本群会话（短 id、状态、已运行时长） |
+| `/stop <短 id>` | 停止会话（Phase C 提供，当前为占位提示） |
+| `/help` | 显示命令说明 |
+
+要求：
+
+- 飞书应用已订阅事件 `im.message.receive_v1`，并开通群聊 @机器人 消息读取权限。
+- 发送人在 `config.toml` 的 `allowed_open_ids` 白名单内。
+- 群必须在 `[projects]` 中映射到项目根；未配置群会被拒绝。
+- 同一个飞书应用同时只能有一个长连接客户端，只运行一个 `serve`。
 
 ### 卡片类型
 

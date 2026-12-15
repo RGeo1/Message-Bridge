@@ -10,6 +10,13 @@ All notable changes to this project are documented here.
   select) in a single card. Questions with free text use form selects plus an input
   (no intermediate buttons, so typed text is never cleared); text and options are
   mutually exclusive (text wins); one Submit returns every answer.
+- Feishu message entry (`im.message.receive_v1`) for group @bot commands:
+  `/run <task>` starts a session in the chat's project, `/sessions` lists sessions
+  for that chat, `/help` shows usage; `/stop` is a Phase C placeholder.
+  Whitelist, chat→project routing, `message_id` de-duplication, ignored bots /
+  non-text / non-@ messages, and a 4000-character task limit.
+- `BRIDGE_DEBUG_EVENTS=1` logs inbound message payloads locally for kill-gate
+  verification (no content is sent to Feishu).
 
 ## [0.1.0] — 2026-12-14
 

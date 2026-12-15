@@ -1,0 +1,198 @@
+import json
+import time
+from pathlib import Path
+
+from bridge.config import Config
+from bridge.idempotency import EventDeduper
+from bridge.message_handler import make_message_handler
+
+
+class FakeTransport:
+    def __init__(self):
+        self.sent: list[tuple[str, str]] = []
+
+    def send_text(self, chat_id: str, text: str) -> None:
+        self.sent.append((chat_id, text))
+
+
+class FakeManager:
+    def __init__(self):
+        self.submitted: list[tuple[str, str]] = []
+        self.records: list[dict] = []
+
+    def submit(self, project: str, task: str) -> dict:
+        self.submitted.append((project, task))
+        return {
+            "id": "abcd1234efgh",
+            "display_name": "demo · abcd",
+            "chat_id": "oc_1",
+            "state": "running",
+        }
+
+    def list(self) -> list[dict]:
+        return list(self.records)
+
+
+def _setup(tmp_path: Path):
+    project = tmp_path / "demo"
+    project.mkdir()
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={str(project): "oc_1"},
+        allowed_open_ids={"ou_ok"},
+    )
+    manager = FakeManager()
+    transport = FakeTransport()
+    deduper = EventDeduper(tmp_path / "dedupe.json")
+    handler = make_message_handler(config, manager, transport, deduper)
+    return project, manager, transport, handler
+
+
+def _payload(**overrides) -> dict:
+    payload = {
+        "event_id": "ev_1",
+        "message_id": "om_1",
+        "chat_id": "oc_1",
+        "chat_type": "group",
+        "message_type": "text",
+        "sender_type": "user",
+        "sender_open_id": "ou_ok",
+        "content": json.dumps({"text": "@_user_1 /help"}),
+        "mentions": [
+            {
+                "key": "@_user_1",
+                "name": "Bridge",
+                "open_id": "ou_bot",
+                "mentioned_type": "bot",
+            }
+        ],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_ignores_bot_sender(tmp_path: Path):
+    _, manager, transport, handler = _setup(tmp_path)
+    handler(_payload(sender_type="app"))
+    assert transport.sent == []
+    assert manager.submitted == []
+
+
+def test_ignores_non_text_and_non_group(tmp_path: Path):
+    _, _, transport, handler = _setup(tmp_path)
+    handler(_payload(message_type="image"))
+    handler(_payload(chat_type="p2p"))
+    assert transport.sent == []
+
+
+def test_ignores_messages_without_bot_mention(tmp_path: Path):
+    _, _, transport, handler = _setup(tmp_path)
+    handler(_payload(mentions=[]))
+    handler(
+        _payload(
+            mentions=[
+                {
+                    "key": "@_user_1",
+                    "name": "Alice",
+                    "open_id": "ou_alice",
+                    "mentioned_type": "user",
+                }
+            ]
+        )
+    )
+    assert transport.sent == []
+
+
+def test_rejects_non_whitelisted_sender(tmp_path: Path):
+    _, manager, transport, handler = _setup(tmp_path)
+    handler(_payload(sender_open_id="ou_other"))
+    assert transport.sent
+    assert "无权限" in transport.sent[0][1]
+    assert manager.submitted == []
+
+
+def test_rejects_unconfigured_chat(tmp_path: Path):
+    _, _, transport, handler = _setup(tmp_path)
+    handler(_payload(chat_id="oc_other"))
+    assert "没有配置项目" in transport.sent[0][1]
+
+
+def test_help_replies_with_commands(tmp_path: Path):
+    _, _, transport, handler = _setup(tmp_path)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /help"})))
+    assert "可用命令" in transport.sent[0][1]
+
+
+def test_run_submits_task(tmp_path: Path):
+    project, manager, transport, handler = _setup(tmp_path)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /run 实现 X"})))
+    assert manager.submitted == [(str(project), "实现 X")]
+    assert "已提交" in transport.sent[0][1]
+
+
+def test_run_without_task_shows_usage(tmp_path: Path):
+    _, manager, transport, handler = _setup(tmp_path)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /run"})))
+    assert "用法" in transport.sent[0][1]
+    assert manager.submitted == []
+
+
+def test_run_rejects_too_long_task(tmp_path: Path):
+    _, manager, transport, handler = _setup(tmp_path)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /run " + "x" * 4001})))
+    assert "任务太长" in transport.sent[0][1]
+    assert manager.submitted == []
+
+
+def test_duplicate_message_is_ignored(tmp_path: Path):
+    _, manager, transport, handler = _setup(tmp_path)
+    payload = _payload(content=json.dumps({"text": "@_user_1 /run 实现 X"}))
+    handler(payload)
+    handler(payload)
+    assert len(manager.submitted) == 1
+    assert len(transport.sent) == 1
+
+
+def test_sessions_filters_by_chat(tmp_path: Path):
+    _, manager, transport, handler = _setup(tmp_path)
+    now = time.time()
+    manager.records = [
+        {
+            "id": "abcd1234efgh",
+            "chat_id": "oc_1",
+            "state": "done",
+            "started_at": now - 5,
+            "display_name": "demo · abcd",
+        },
+        {
+            "id": "ffff0000eeee",
+            "chat_id": "oc_2",
+            "state": "running",
+            "started_at": now,
+            "display_name": "other · ffff",
+        },
+    ]
+    handler(_payload(content=json.dumps({"text": "@_user_1 /sessions"})))
+    reply = transport.sent[0][1]
+    assert "abcd1234" in reply
+    assert "ffff0000" not in reply
+
+
+def test_sessions_with_no_records(tmp_path: Path):
+    _, _, transport, handler = _setup(tmp_path)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /sessions"})))
+    assert "暂无会话" in transport.sent[0][1]
+
+
+def test_stop_is_phase_c_placeholder(tmp_path: Path):
+    _, _, transport, handler = _setup(tmp_path)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /stop abcd1234"})))
+    assert "Phase C" in transport.sent[0][1]
+
+
+def test_unknown_command_replies_help(tmp_path: Path):
+    _, _, transport, handler = _setup(tmp_path)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /deploy now"})))
+    assert "未知命令" in transport.sent[0][1]

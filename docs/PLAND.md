@@ -4,8 +4,8 @@
 > 每次阶段推进、发版、重要决策或 PR 合并后必须更新本文件（约束见 CLAUDE.md）。
 
 最后更新：2026-12-15
-当前版本：0.1.0（多问题卡在 Unreleased）
-当前分支：`main` @ `fed9d47`
+当前版本：0.1.0（多问题卡 + 0.2.0 Phase A 在 Unreleased）
+当前分支：`feat/phase-a-message-entry`（Phase A，待合并）
 
 ---
 
@@ -69,27 +69,23 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | 0.1.0（Unreleased: 多问题卡） |
-| 分支 / HEAD | `main` @ `fed9d47` |
-| 远程 | `origin/main` 同步 |
-| CI | green（GitHub Actions：pytest 72 tests，约 40s） |
-| 本地测试 | 72 passed |
-| 工作区 | clean |
+| 当前版本 | 0.1.0（Unreleased: 多问题卡 + Phase A） |
+| 分支 / HEAD | `feat/phase-a-message-entry`（基于 `main` @ `6ede1b1`） |
+| 远程 | 分支未推送 |
+| CI | 分支未跑；本地 92 tests 全绿 |
+| 本地测试 | 92 passed |
+| 工作区 | Phase A 代码/文档更新，待提交 |
 | 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留） |
-| 运行形态 | `bridge serve` 常驻 + 手机飞书卡片 |
-| 当前阶段 | 0.2.0 远程控制：Phase D 完成；Phase A/B/C 未开始 |
+| 运行形态 | `bridge serve` 常驻 + 手机飞书卡片 + 群 @机器人 命令 |
+| 当前阶段 | 0.2.0 远程控制：Phase A 完成（待合并）、Phase D 完成；Phase B/C 未开始 |
 
 ### 4.1 恢复上下文（重置会话后从这里开始）
 
-- 当前没有进行中的代码任务；工作区 clean，main 与 origin 同步。
-- 测试基线：`pytest -q` → 72 passed；CI green。
-- **下一步：0.2.0 Phase A kill-gate**（不要先写业务代码）：
-  1. 飞书控制台订阅事件 `im.message.receive_v1`
-  2. 开通群聊 @机器人 消息读取权限（以控制台实际权限项为准）
-  3. 发布版本；本地验证长连接能收到 @消息，且含 `chat_id` / 发送人 `open_id` / 文本 / `message_id`
-  4. 验证通过后再实现消息 handler、`/run`、`/sessions`、`/help` 命令解析
-- 若 kill-gate 失败：按 KILL 线评估 HTTP 回调 + 穿透，或降级单向通知。
-- 关键文件：`bridge/feishu.py`（长连接）、`bridge/session_manager.py`（submit）、`bridge/control.py`（控制面）、`docs/plans/2026-12-15-multi-question-plan.md`（多问题卡设计参考）。
+- Phase A 已完成并真实 E2E 通过；当前在 `feat/phase-a-message-entry`，待提交/评审/合并。
+- 测试基线：`pytest -q` → 92 passed。
+- **下一步**：Phase A 分支评审 + PR + CI green 后合并；然后进入 0.2.0 Phase B（手机看进度）。
+- Phase A 关键文件：`bridge/feishu.py`（消息事件）、`bridge/message_handler.py`（过滤/白名单/去重/命令）、`bridge/commands.py`（解析）、`bridge/config.py`（`project_for_chat`）、`docs/plans/2026-12-15-0.2.0-phase-a-plan.md`。
+- 若后续 Phase B/C 发现消息入口问题：回看 `docs/record/2026-12-15-phase-a-killgate.md` 与 `-e2e.md`。
 
 ---
 
@@ -117,6 +113,9 @@
 | 2026-12-15 | 每题自由补充 | 选项与补充互斥（文本优先）、多输入框表单 | PASS | 同上记录、PR #3 |
 | 2026-12-15 | 多问题场景覆盖 | 一卡四题混合、重复提交幂等、5 题/5 选项限制 | PASS | 同上记录、PR #4 |
 | 2026-12-15 | 自由文本输入保留 | 下拉 + 输入 + 一次提交；修复按钮 action 清空输入 | PASS | 同上记录、PR #5 |
+| 2026-12-15 | 手动全量回归 | 5 种 ask_user + 多问题卡 + 权限允许/拒绝 + 计划三次审阅 + 双群路由 | PASS | `2026-12-15-manual-regression.md` |
+| 2026-12-15 | Phase A kill-gate | 长连接收到 `im.message.receive_v1`，字段齐全 | PASS | `2026-12-15-phase-a-killgate.md` |
+| 2026-12-15 | Phase A E2E | 群 @机器人 `/run` → 会话 → 卡片 → 点选 → 完成 | PASS | `2026-12-15-phase-a-e2e.md` |
 
 ---
 
@@ -125,8 +124,8 @@
 | 版本 | 主题 | 内容 | 状态 |
 |---|---|---|---|
 | 0.1.0 | 可用的远程 HITL | 权限/问题/计划、多会话、双群、自启、本地进度、CI | ✅ 已发布 |
-| 0.1.x | 多问题卡 | 一卡多题、单选/多选混用、每题自由补充（下拉+输入，与选项互斥）、混合场景覆盖、一次提交 | ✅ 已在 main（Unreleased） |
-| 0.2.0 | 完整远程控制 | 手机发起任务、手机看进度、手机停止 | 进行中（D 完成，A/B/C 未开始） |
+| 0.1.x | 多问题卡 | 一卡多题、单选/多选混用、每题自由补充（下拉+输入，与选项互斥）、混合场景覆盖、一次提交 | 并入 0.2.0（不发 0.1.1） |
+| 0.2.0 | 完整远程控制 | 手机发起任务、手机看进度、手机停止 | 进行中（A/D 完成，B/C 未开始） |
 | 0.3.0 | 分发 | wheel/sdist、干净环境安装、可选包索引、发布流程 | 未开始 |
 | 0.4.0 | 多 IM | ChannelAdapter；企业微信/Slack/Telegram | 按需 |
 | 0.5.0 | 多 agent | AgentAdapter；Codex/Antigravity/DSH 等 | 按需 |
@@ -136,7 +135,7 @@
 
 ## 7. 0.2.0 — 完整远程控制（详细）
 
-### Phase A · 手机发起任务
+### Phase A · 手机发起任务（已完成 2026-12-15，待合并）
 
 **目标**：在项目群 @机器人 发命令即可开新会话。
 
@@ -302,12 +301,15 @@
 | 2026-12-15 | 每题自由补充与选项互斥（文本优先） | `2026-12-15-multi-question.md`、PR #3 |
 | 2026-12-15 | 带自由文本的题改表单下拉+输入（按钮 action 会清空输入） | `2026-12-15-multi-question.md`、PR #5 |
 | 2026-12-15 | Web 面板暂不做 | 用户决定 |
+| 2026-12-15 | Phase A 消息入口用长连接，kill-gate 通过 | `2026-12-15-phase-a-killgate.md` |
+| 2026-12-15 | `/stop` 留到 Phase C，Phase A 只做 `/run`、`/sessions`、`/help` | Phase A 计划 |
+| 2026-12-15 | 多问题卡并入 0.2.0，不单独发 0.1.1 | 本次规划 |
 
 ---
 
 ## 13. 质量与发布流程
 
-- **测试**：pytest（当前 55）；新增行为必须加测试；CI 每次 push/PR 跑 pytest。
+- **测试**：pytest（当前 92）；新增行为必须加测试；CI 每次 push/PR 跑 pytest。
 - **评审**：`/review`、`/qa`；关键阶段做真实飞书 E2E。
 - **发布**：feature branch → PR → CI green → merge → 更新 PLAND/CHANGELOG → 可选 tag。
 - **安全**：`.env` 不入库；飞书只发摘要/选项；`open_id` 白名单；控制面 loopback + token。
