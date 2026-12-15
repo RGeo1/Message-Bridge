@@ -5,7 +5,7 @@
 
 最后更新：2026-12-15
 当前版本：0.1.0（多问题卡 + 0.2.0 Phase A/B/C 在 Unreleased）
-当前分支：`main` @ `c3c1ec6`
+当前分支：`feat/card-ui-polish`（Card 2.0 视觉重构，待合并）
 
 ---
 
@@ -70,21 +70,21 @@
 | 项 | 值 |
 |---|---|
 | 当前版本 | 0.1.0（Unreleased: 多问题卡 + Phase A/B/C） |
-| 分支 / HEAD | `main` @ `c3c1ec6` |
-| 远程 | `origin/main` 同步（PR #8 已合并） |
-| CI | green（PR #8：pytest 135 tests，38s） |
-| 本地测试 | 135 passed |
-| 工作区 | 同步状态文档更新，待提交 |
+| 分支 / HEAD | `feat/card-ui-polish`（基于 `main` @ `7db02dc`） |
+| 远程 | 分支未推送 |
+| CI | 分支未跑；本地 138 tests 全绿 |
+| 本地测试 | 138 passed |
+| 工作区 | Card 2.0 代码/文档更新，待提交 |
 | 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C） |
-| 运行形态 | `bridge serve` 常驻 + 手机飞书卡片 + 群 @机器人 命令 + 自适应进度 + 单会话停止 |
-| 当前阶段 | 0.2.0 远程控制：A/B/C/D 全部完成并合并；待发版；下一步 UI/交互打磨 |
+| 运行形态 | `bridge serve` 常驻 + 手机飞书卡片（Card 2.0）+ 群 @机器人 命令 + 自适应进度 + 单会话停止 |
+| 当前阶段 | 0.2.0 功能全部完成并合并；Card 2.0 视觉重构完成待合并；下一步 0.2.0 发版 |
 
 ### 4.1 恢复上下文（重置会话后从这里开始）
 
-- Phase C 已完成并真实 E2E 通过，PR #8 已合并；0.2.0 的 A/B/C/D 全部完成。
-- 测试基线：`pytest -q` → 135 passed。
-- **下一步（用户指定）**：UI/交互打磨——卡片排版、配色、按钮层级、文案；先做设计评审与改动计划。
-- 之后：0.2.0 发版（bump 0.1.0 → 0.2.0、CHANGELOG、tag）。
+- Card 2.0 视觉重构已完成并真实交互验证通过；当前在 `feat/card-ui-polish`，待提交/评审/合并。
+- 测试基线：`pytest -q` → 138 passed。
+- **下一步**：UI 分支评审 + PR + CI green 后合并；然后 0.2.0 发版（bump 0.1.0 → 0.2.0、CHANGELOG、tag）。
+- 关键记录：`docs/record/2026-12-15-card-v2-ui.md`（探针、表单 message_id 反查、`allow_free_text` schema 修复、发送重试）。
 - Phase B 关键文件：`bridge/progress.py`（自适应与偏好）、`bridge/activity.py`（本机空闲）、`bridge/claude_host.py`（进度钩子）、`bridge/message_handler.py`（`/progress`）、`docs/plans/2026-12-15-0.2.0-phase-b-plan.md`。
 - 进度卡行为：E2E 记录 `docs/record/2026-12-15-phase-b-e2e.md`；首个里程碑立即发送，之后 milestones 模式 10s 防抖。
 
@@ -119,6 +119,7 @@
 | 2026-12-15 | Phase A E2E | 群 @机器人 `/run` → 会话 → 卡片 → 点选 → 完成 | PASS | `2026-12-15-phase-a-e2e.md` |
 | 2026-12-15 | Phase B E2E | 自适应进度：启动/里程碑/完成、偏好持久化、off/reset | PASS | `2026-12-15-phase-b-e2e.md` |
 | 2026-12-15 | Phase C E2E | `/stop` 中途停止、停止按钮、pending 收尾、回归 | PASS | `2026-12-15-phase-c-e2e.md` |
+| 2026-12-15 | Card 2.0 视觉重构 | 原生布局、整宽按钮、表单 message_id 反查、真实点选 | PASS | `2026-12-15-card-v2-ui.md` |
 
 ---
 
@@ -319,13 +320,15 @@
 | 2026-12-15 | 进度不按固定频率：默认 auto，本机空闲门控 + 退避 + `/progress` 偏好记忆 | `2026-12-15-phase-b-e2e.md` |
 | 2026-12-15 | 停止为立即取消任务，不做优雅 interrupt；pending 卡片更新为已停止 | `2026-12-15-phase-c-e2e.md` |
 | 2026-12-15 | 用户反馈卡片交互与视觉需要打磨；优先于 0.2.0 发版 | 用户反馈 |
+| 2026-12-15 | 卡片迁移 Card 2.0；表单提交按 card message_id 反查 pending | `2026-12-15-card-v2-ui.md` |
+| 2026-12-15 | `ask_user` 子 schema 补 `allow_free_text`；REST 发送加一次重试 | 同上 |
 | 2026-12-15 | 多问题卡并入 0.2.0，不单独发 0.1.1 | 本次规划 |
 
 ---
 
 ## 13. 质量与发布流程
 
-- **测试**：pytest（当前 135）；新增行为必须加测试；CI 每次 push/PR 跑 pytest。
+- **测试**：pytest（当前 138）；新增行为必须加测试；CI 每次 push/PR 跑 pytest。
 - **评审**：`/review`、`/qa`；关键阶段做真实飞书 E2E。
 - **发布**：feature branch → PR → CI green → merge → 更新 PLAND/CHANGELOG → 可选 tag。
 - **安全**：`.env` 不入库；飞书只发摘要/选项；`open_id` 白名单；控制面 loopback + token。

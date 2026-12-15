@@ -8,6 +8,30 @@ from bridge.main import make_action_handler
 from bridge.sessions import PendingBroker, PendingStore
 
 
+def _walk(elements):
+    for element in elements or []:
+        yield element
+        if element.get("tag") == "form":
+            yield from _walk(element.get("elements"))
+        for column in element.get("columns") or []:
+            yield from _walk(column.get("elements"))
+
+
+def _card_text(card: dict) -> str:
+    parts: list[str] = []
+    for element in _walk((card.get("body") or {}).get("elements")):
+        if element.get("tag") == "markdown":
+            parts.append(str(element.get("content") or ""))
+        for field in element.get("fields") or []:
+            text = field.get("text") or {}
+            parts.append(str(text.get("content") or ""))
+        if element.get("tag") == "button":
+            parts.append(str((element.get("text") or {}).get("content") or ""))
+        if element.get("tag") in {"input", "select_static", "multi_select_static"}:
+            parts.append(str((element.get("placeholder") or {}).get("content") or ""))
+    return "\n".join(part for part in parts if part)
+
+
 class FakeManager:
     def __init__(self):
         self.stopped: list[str] = []
@@ -146,6 +170,60 @@ def test_stop_button_reports_manager_error(tmp_path: Path):
     assert "停止失败" in result["toast"]["content"]
 
 
+def test_form_submit_without_value_resolves_by_message_id(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create("text", "s1", "c1", {"project": "demo"}, ttl_s=60)
+    store.set_message(pending.id, "om_card")
+    handler = make_action_handler(
+        _config(tmp_path),
+        PendingBroker(store),
+        store,
+        EventDeduper(tmp_path / "dedupe.json"),
+    )
+
+    result = handler(
+        {},
+        "ou_ok",
+        "event-1",
+        "c1",
+        "om_card",
+        {"form_value": {"answer": "hello"}},
+    )
+
+    assert result["ok"] is True
+    assert store.get(pending.id).answer == "text:hello"
+
+
+def test_single_text_form_without_value_uses_choice_field(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "single_text",
+        "s1",
+        "c1",
+        {"project": "demo", "options": ["A", "B"], "selected": None},
+        ttl_s=60,
+    )
+    store.set_message(pending.id, "om_card2")
+    handler = make_action_handler(
+        _config(tmp_path),
+        PendingBroker(store),
+        store,
+        EventDeduper(tmp_path / "dedupe.json"),
+    )
+
+    result = handler(
+        {},
+        "ou_ok",
+        "event-2",
+        "c1",
+        "om_card2",
+        {"form_value": {"choice_0": "1", "answer_0": ""}},
+    )
+
+    assert result["ok"] is True
+    assert store.get(pending.id).answer == 'single_text:{"selected": 1, "text": ""}'
+
+
 def test_first_click_resolves_and_returns_updated_card(tmp_path: Path):
     store = PendingStore(tmp_path / "pending.json")
     pending = store.create(
@@ -171,7 +249,7 @@ def test_first_click_resolves_and_returns_updated_card(tmp_path: Path):
     )
 
     assert result["ok"] is True
-    assert result["update"]["header"]["title"]["content"].startswith("已处理")
+    assert result["update"]["header"]["title"]["content"].startswith("已回答")
     assert store.get(pending.id).status == "claimed"
 
 
@@ -194,7 +272,7 @@ def test_duplicate_event_still_refreshes_the_card(tmp_path: Path):
     )
 
     assert result["ok"] is True
-    assert result["update"]["header"]["title"]["content"].startswith("已处理")
+    assert result["update"]["header"]["title"]["content"].startswith("已回答")
 
 
 def test_expired_pending_click_returns_expired_card(tmp_path: Path):
@@ -217,7 +295,7 @@ def test_expired_pending_click_returns_expired_card(tmp_path: Path):
     )
 
     assert result["ok"] is True
-    assert "已过期" in result["update"]["elements"][0]["content"]
+    assert "已过期" in _card_text(result["update"])
 
 
 def test_multi_toggle_then_submit(tmp_path: Path):
@@ -245,7 +323,7 @@ def test_multi_toggle_then_submit(tmp_path: Path):
     )
     assert submitted["ok"] is True
     assert store.get(pending.id).status == "claimed"
-    assert "A" in submitted["update"]["elements"][0]["content"]
+    assert "A" in _card_text(submitted["update"])
 
 
 def test_multi_submit_without_selection_is_rejected(tmp_path: Path):
@@ -267,7 +345,7 @@ def test_multi_submit_without_selection_is_rejected(tmp_path: Path):
 
     assert result["ok"] is False
     assert store.get(pending.id).status == "open"
-    assert "至少选择一个" in result["update"]["elements"][0]["content"]
+    assert "至少选择一个" in _card_text(result["update"])
 
 
 def test_text_submit_uses_form_value(tmp_path: Path):
@@ -294,7 +372,7 @@ def test_text_submit_uses_form_value(tmp_path: Path):
 
     assert result["ok"] is True
     assert store.get(pending.id).status == "claimed"
-    assert "请加日志" in result["update"]["elements"][0]["content"]
+    assert "请加日志" in _card_text(result["update"])
 
 
 def test_empty_text_is_rejected(tmp_path: Path):
@@ -317,7 +395,7 @@ def test_empty_text_is_rejected(tmp_path: Path):
 
     assert result["ok"] is False
     assert store.get(pending.id).status == "open"
-    assert "请输入内容" in result["update"]["elements"][0]["content"]
+    assert "请输入内容" in _card_text(result["update"])
 
 
 def test_single_text_pick_then_submit_combines(tmp_path: Path):
@@ -353,7 +431,7 @@ def test_single_text_pick_then_submit_combines(tmp_path: Path):
     answer = json.loads(store.get(pending.id).answer.split(":", 1)[1])
     assert answer["selected"] is None
     assert answer["text"] == "补充说明"
-    content = result["update"]["elements"][0]["content"]
+    content = _card_text(result["update"])
     assert "补充说明" in content
 
 
@@ -381,7 +459,7 @@ def test_single_text_submit_uses_text_only(tmp_path: Path):
 
     assert result["ok"] is True
     assert store.get(pending.id).status == "claimed"
-    assert "自定义说明" in result["update"]["elements"][0]["content"]
+    assert "自定义说明" in _card_text(result["update"])
 
 
 def test_single_text_empty_submit_is_rejected(tmp_path: Path):
@@ -403,7 +481,7 @@ def test_single_text_empty_submit_is_rejected(tmp_path: Path):
 
     assert result["ok"] is False
     assert store.get(pending.id).status == "open"
-    assert "请选择一个选项或输入内容" in result["update"]["elements"][0]["content"]
+    assert "请选择一个选项或输入内容" in _card_text(result["update"])
 
 
 def test_multi_text_submit_combines_selection_and_text(tmp_path: Path):
@@ -434,7 +512,7 @@ def test_multi_text_submit_combines_selection_and_text(tmp_path: Path):
     answer = json.loads(store.get(pending.id).answer.split(":", 1)[1])
     assert answer["selected"] == []
     assert answer["text"] == "补充说明"
-    content = result["update"]["elements"][0]["content"]
+    content = _card_text(result["update"])
     assert "补充说明" in content
 
 
@@ -457,7 +535,7 @@ def test_multi_text_empty_submit_is_rejected(tmp_path: Path):
 
     assert result["ok"] is False
     assert store.get(pending.id).status == "open"
-    assert "至少选择一个或输入内容" in result["update"]["elements"][0]["content"]
+    assert "至少选择一个或输入内容" in _card_text(result["update"])
 
 
 def _multi_question_pending(store: PendingStore):
@@ -509,7 +587,7 @@ def test_multi_question_pick_toggle_then_submit(tmp_path: Path):
     )
     assert submitted["ok"] is True
     assert store.get(pending.id).status == "claimed"
-    content = submitted["update"]["elements"][0]["content"]
+    content = _card_text(submitted["update"])
     assert "B" in content and "X" in content and "Y" in content
 
 
@@ -526,7 +604,7 @@ def test_multi_question_submit_requires_all_answers(tmp_path: Path):
 
     assert result["ok"] is False
     assert store.get(pending.id).status == "open"
-    assert "请回答所有问题" in result["update"]["elements"][0]["content"]
+    assert "请回答所有问题" in _card_text(result["update"])
 
 
 def _multi_question_free_text_pending(store: PendingStore):
@@ -583,7 +661,7 @@ def test_multi_question_free_text_overrides_options(tmp_path: Path):
     answer = json.loads(store.get(pending.id).answer.split(":", 1)[1])
     assert answer["answers"][0] == {"selected": [], "text": "补充一"}
     assert answer["answers"][1] == {"selected": [], "text": "补充二"}
-    content = result["update"]["elements"][0]["content"]
+    content = _card_text(result["update"])
     assert "补充一" in content and "补充二" in content
 
 
@@ -628,7 +706,7 @@ def test_multi_question_text_only_satisfies_questions(tmp_path: Path):
 
     assert result["ok"] is True
     assert store.get(pending.id).status == "claimed"
-    content = result["update"]["elements"][0]["content"]
+    content = _card_text(result["update"])
     assert "自定义方案" in content and "自定义模块" in content
 
 
@@ -789,7 +867,7 @@ def test_multi_question_mixed_modes_in_one_card(tmp_path: Path):
         {"selected": [], "text": "自定义C"},
         {"selected": [], "text": "补充D"},
     ]
-    content = result["update"]["elements"][0]["content"]
+    content = _card_text(result["update"])
     assert "A" in content and "X" in content and "Y" in content
     assert "自定义C" in content and "补充D" in content
 

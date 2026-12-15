@@ -251,7 +251,13 @@ class ClaudeHost:
 
         @tool(
             "ask_user",
-            "Ask the human a question and return their selected answer.",
+            (
+                "Ask the human a question and return their selected answer. "
+                "For multiple questions pass `questions`; set each question's "
+                "`multi_select` and `allow_free_text` flags to match the user's "
+                "needs. `allow_free_text` adds an input so the user can type a "
+                "custom answer."
+            ),
             {
                 "type": "object",
                 "properties": {
@@ -269,7 +275,19 @@ class ClaudeHost:
                                     "type": "array",
                                     "items": {"type": "string"},
                                 },
-                                "multi_select": {"type": "boolean"},
+                                "multi_select": {
+                                    "type": "boolean",
+                                    "description": "Allow selecting multiple options.",
+                                },
+                                "allow_free_text": {
+                                    "type": "boolean",
+                                    "description": (
+                                        "Show a text input for a custom answer. Set true "
+                                        "whenever the user may type/补充, or when the "
+                                        "options are not exhaustive. Text and options "
+                                        "are mutually exclusive; text wins."
+                                    ),
+                                },
                             },
                             "required": ["question", "options"],
                         },

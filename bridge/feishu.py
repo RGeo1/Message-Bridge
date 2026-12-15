@@ -233,6 +233,32 @@ class FeishuTransport:
 
     # ------------------------------------------------------------------- REST
 
+    def _rest_call(self, fn: Any, what: str) -> Any:
+        """Run a REST call with one retry for transient connection resets."""
+        for attempt in (1, 2):
+            try:
+                with self._rest_lock:
+                    response = fn()
+            except Exception as exc:
+                if attempt == 2:
+                    raise
+                print(f"[feishu] {what} retry: {exc}", flush=True)
+                time.sleep(0.3)
+                continue
+            if response.success():
+                return response
+            if attempt == 2:
+                raise RuntimeError(
+                    f"{what}失败 code={response.code} msg={response.msg} "
+                    f"log_id={response.get_log_id()}"
+                )
+            print(
+                f"[feishu] {what} retry: code={response.code} msg={response.msg}",
+                flush=True,
+            )
+            time.sleep(0.3)
+        raise RuntimeError(f"{what}失败")
+
     def send_card(self, chat_id: str, card: dict[str, Any]) -> str:
         request = (
             CreateMessageRequest.builder()
@@ -246,13 +272,9 @@ class FeishuTransport:
             )
             .build()
         )
-        with self._rest_lock:
-            response = self._client.im.v1.message.create(request)
-        if not response.success():
-            raise RuntimeError(
-                f"发送卡片失败 code={response.code} msg={response.msg} "
-                f"log_id={response.get_log_id()}"
-            )
+        response = self._rest_call(
+            lambda: self._client.im.v1.message.create(request), "发送卡片"
+        )
         return response.data.message_id
 
     def update_card(self, message_id: str, card: dict[str, Any]) -> None:
@@ -266,13 +288,7 @@ class FeishuTransport:
             )
             .build()
         )
-        with self._rest_lock:
-            response = self._client.im.v1.message.patch(request)
-        if not response.success():
-            raise RuntimeError(
-                f"更新卡片失败 code={response.code} msg={response.msg} "
-                f"log_id={response.get_log_id()}"
-            )
+        self._rest_call(lambda: self._client.im.v1.message.patch(request), "更新卡片")
 
     def send_text(self, chat_id: str, text: str) -> None:
         request = (
@@ -287,10 +303,4 @@ class FeishuTransport:
             )
             .build()
         )
-        with self._rest_lock:
-            response = self._client.im.v1.message.create(request)
-        if not response.success():
-            raise RuntimeError(
-                f"发送消息失败 code={response.code} msg={response.msg} "
-                f"log_id={response.get_log_id()}"
-            )
+        self._rest_call(lambda: self._client.im.v1.message.create(request), "发送消息")

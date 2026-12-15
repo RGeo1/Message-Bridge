@@ -118,6 +118,20 @@ class PendingStore:
         with self._lock:
             return self._items.get(pending_id)
 
+    def find_open_by_message(self, message_id: str) -> Pending | None:
+        """Find an open pending by the Feishu card message it was sent as.
+
+        Card 2.0 form submits do not return the button value, so the handler
+        uses the callback's `message_id` to locate the pending item.
+        """
+        if not message_id:
+            return None
+        with self._lock:
+            for item in self._items.values():
+                if item.status == "open" and item.message_id == message_id:
+                    return item
+        return None
+
     def set_message(self, pending_id: str, message_id: str) -> None:
         with self._lock:
             pending = self._items.get(pending_id)

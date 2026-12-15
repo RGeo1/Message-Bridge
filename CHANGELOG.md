@@ -26,6 +26,12 @@ All notable changes to this project are documented here.
   started/progress cards. Stopping cancels the session task, marks the record
   `stopped`, and turns its open pending cards into “stopped”. Also available as
   `POST /stop` on the loopback control server and `feishu-bridge stop-session`.
+- Cards migrated to the native Feishu Card 2.0 layout: header subtitles, field
+  grids, full-width buttons, and native forms. Form submits are resolved by the
+  card message id. Added one retry for transient Feishu REST connection resets.
+- Fixed the `ask_user` tool schema so `questions[i].allow_free_text` is
+  advertised to the model; free-text questions now reliably render a dropdown +
+  input.
 
 ## [0.1.0] — 2026-12-14
 
