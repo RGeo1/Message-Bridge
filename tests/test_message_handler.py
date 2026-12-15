@@ -5,6 +5,7 @@ from pathlib import Path
 from bridge.config import Config
 from bridge.idempotency import EventDeduper
 from bridge.message_handler import make_bot_added_handler, make_message_handler
+from bridge.setup import SetupState
 
 
 class FakeTransport:
@@ -439,6 +440,136 @@ def test_unconfigured_group_invalid_path_shows_error(tmp_path: Path):
     assert config.project_for_chat("oc_1") is None
     assert transport.cards
     assert "不存在" in _card_text(transport.cards[0][1])
+
+
+def test_setup_bootstraps_first_operator_and_binds(tmp_path: Path):
+    project = tmp_path / "target"
+    project.mkdir()
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={},
+        allowed_open_ids=set(),
+        bindings_path=tmp_path / "bindings.json",
+        operators_path=tmp_path / "operators.json",
+    )
+    setup = SetupState(tmp_path / "setup-state.json")
+    setup.start(ttl_s=60)
+    transport = FakeTransport()
+    handler = make_message_handler(
+        config,
+        FakeManager(),
+        transport,
+        EventDeduper(tmp_path / "dedupe.json"),
+        setup=setup,
+    )
+
+    handler(
+        _payload(
+            sender_open_id="ou_first",
+            content=json.dumps({"text": f"@_user_1 {project}"}),
+        )
+    )
+
+    assert "ou_first" in config.allowed_open_ids
+    assert config.project_for_chat("oc_1") == str(project.resolve())
+    assert not setup.is_active()
+    assert any("加入白名单" in text for _, text in transport.sent)
+
+
+def test_setup_completes_for_existing_operator(tmp_path: Path):
+    project = tmp_path / "target"
+    project.mkdir()
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={},
+        allowed_open_ids={"ou_ok"},
+        bindings_path=tmp_path / "bindings.json",
+    )
+    setup = SetupState(tmp_path / "setup-state.json")
+    setup.start(ttl_s=60)
+    handler = make_message_handler(
+        config,
+        FakeManager(),
+        FakeTransport(),
+        EventDeduper(tmp_path / "dedupe.json"),
+        setup=setup,
+    )
+
+    handler(
+        _payload(
+            sender_open_id="ou_ok",
+            content=json.dumps({"text": f"@_user_1 {project}"}),
+        )
+    )
+
+    assert config.project_for_chat("oc_1") == str(project.resolve())
+    assert not setup.is_active()
+
+
+def test_setup_rejects_second_operator(tmp_path: Path):
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={},
+        allowed_open_ids=set(),
+        bindings_path=tmp_path / "bindings.json",
+        operators_path=tmp_path / "operators.json",
+    )
+    setup = SetupState(tmp_path / "setup-state.json")
+    setup.start(ttl_s=60)
+    transport = FakeTransport()
+    handler = make_message_handler(
+        config,
+        FakeManager(),
+        transport,
+        EventDeduper(tmp_path / "dedupe.json"),
+        setup=setup,
+    )
+
+    handler(
+        _payload(
+            sender_open_id="ou_first",
+            message_id="om_first",
+            content=json.dumps({"text": "@_user_1 你好"}),
+        )
+    )
+    handler(
+        _payload(
+            sender_open_id="ou_second",
+            message_id="om_second",
+            content=json.dumps({"text": "@_user_1 你好"}),
+        )
+    )
+
+    assert "ou_first" in config.allowed_open_ids
+    assert "ou_second" not in config.allowed_open_ids
+    assert any("无权限" in text for _, text in transport.sent)
+
+
+def test_bot_added_bootstraps_operator(tmp_path: Path):
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={},
+        allowed_open_ids=set(),
+        operators_path=tmp_path / "operators.json",
+    )
+    setup = SetupState(tmp_path / "setup-state.json")
+    setup.start(ttl_s=60)
+    transport = FakeTransport()
+    handler = make_bot_added_handler(config, transport, setup=setup)
+
+    handler({"chat_id": "oc_1", "operator_open_id": "ou_first"})
+
+    assert "ou_first" in config.allowed_open_ids
+    assert transport.cards
+    assert transport.cards[0][1]["header"]["title"]["content"] == "初始化配置"
 
 
 def test_bind_reuses_project_when_old_chat_is_gone(tmp_path: Path):

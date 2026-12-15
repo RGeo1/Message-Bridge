@@ -21,6 +21,7 @@ from typing import Any
 APP_DIR_NAME = "feishu-dev-bridge"
 CONFIG_FILE_NAME = "config.toml"
 BINDINGS_FILE_NAME = "bindings.json"
+OPERATORS_FILE_NAME = "operators.json"
 
 
 def default_state_dir() -> Path:
@@ -73,6 +74,8 @@ class Config:
     onboarding_scan_interval_s: float = 30.0
     dynamic_projects: dict[str, str] = field(default_factory=dict)
     bindings_path: Path | None = None
+    dynamic_operators: set[str] = field(default_factory=set)
+    operators_path: Path | None = None
     _lock: threading.RLock = field(
         default_factory=threading.RLock, repr=False, compare=False
     )
@@ -193,6 +196,33 @@ class Config:
             self._save_bindings()
         return key
 
+    def add_operator(self, open_id: str) -> None:
+        """Persist an operator discovered during `feishu-bridge setup`."""
+        operator = str(open_id or "").strip()
+        if not operator:
+            return
+        with self._lock:
+            if operator in self.allowed_open_ids:
+                return
+            self.allowed_open_ids.add(operator)
+            self.dynamic_operators.add(operator)
+            self._save_operators()
+
+    def _save_operators(self) -> None:
+        if self.operators_path is None:
+            return
+        self.operators_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.operators_path.with_name(self.operators_path.name + ".tmp")
+        tmp.write_text(
+            json.dumps(
+                {"allowed_open_ids": sorted(self.dynamic_operators)},
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        os.replace(tmp, self.operators_path)
+
     def _save_bindings(self) -> None:
         if self.bindings_path is None:
             return
@@ -274,6 +304,19 @@ def _load_bindings(path: Path) -> dict[str, str]:
     }
 
 
+def _load_operators(path: Path) -> set[str]:
+    if not path.is_file():
+        return set()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    raw = data.get("allowed_open_ids") if isinstance(data, dict) else None
+    if not isinstance(raw, list):
+        return set()
+    return {str(item).strip() for item in raw if str(item).strip()}
+
+
 def load_config(project_dir: str | Path | None = None) -> Config:
     project = Path(project_dir).resolve() if project_dir else None
     state = default_state_dir()
@@ -309,7 +352,9 @@ def load_config(project_dir: str | Path | None = None) -> Config:
     }
     # The state config is authoritative when it lists operators. A stale
     # project .env must not widen access (union would only ever broaden it).
-    allowed = config_allowed or env_allowed
+    operators_path = state / OPERATORS_FILE_NAME
+    dynamic_operators = _load_operators(operators_path)
+    allowed = (config_allowed or env_allowed) | dynamic_operators
 
     app_id = os.environ.get("FEISHU_APP_ID") or os.environ.get("APP_ID") or ""
     app_secret = os.environ.get("FEISHU_APP_SECRET") or os.environ.get("APP_SECRET") or ""
@@ -339,4 +384,6 @@ def load_config(project_dir: str | Path | None = None) -> Config:
         ),
         dynamic_projects=dynamic_projects,
         bindings_path=bindings_path,
+        dynamic_operators=dynamic_operators,
+        operators_path=operators_path,
     )

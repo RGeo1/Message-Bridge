@@ -68,6 +68,7 @@ def make_message_handler(
     deduper: EventDeduper,
     progress: Any = None,
     onboarding: Any = None,
+    setup: Any = None,
 ) -> Callable[[MessagePayload], None]:
     def reply(chat_id: str, text: str) -> None:
         try:
@@ -112,6 +113,11 @@ def make_message_handler(
             chat_id,
             binding_done_card(Path(project).name, project, chat_id),
         )
+        if setup is not None and setup.note_binding(chat_id, project):
+            print(
+                f"[bridge] setup complete chat={chat_id} project={project}",
+                flush=True,
+            )
         return project
 
     def handle(payload: MessagePayload) -> None:
@@ -133,13 +139,19 @@ def make_message_handler(
 
         sender = str(payload.get("sender_open_id") or "")
         if sender not in config.allowed_open_ids:
-            print(f"[bridge] rejected operator open_id={sender}", flush=True)
-            reply(
-                chat_id,
-                f"无权限。你的 open_id 是 {sender or '（未知）'}；"
-                "请让管理员把它加入 allowed_open_ids 后重启 serve。",
-            )
-            return
+            if setup is not None and setup.claim_operator(sender):
+                config.add_operator(sender)
+                reply(chat_id, f"已将你的 open_id {sender} 加入白名单。")
+            else:
+                print(f"[bridge] rejected operator open_id={sender}", flush=True)
+                reply(
+                    chat_id,
+                    f"无权限。你的 open_id 是 {sender or '（未知）'}；"
+                    "请让管理员把它加入 allowed_open_ids 后重启 serve。",
+                )
+                return
+        elif setup is not None and setup.is_active():
+            setup.claim_operator(sender)
         if progress is not None:
             progress.note_interaction()
 
@@ -310,7 +322,10 @@ def make_message_handler(
 
 
 def make_bot_added_handler(
-    config: Config, transport: FeishuTransport, onboarding: Any = None
+    config: Config,
+    transport: FeishuTransport,
+    onboarding: Any = None,
+    setup: Any = None,
 ) -> Callable[[dict[str, Any]], None]:
     """Send the setup card (or welcome + help) when the bot is added."""
 
@@ -319,12 +334,17 @@ def make_bot_added_handler(
         if not chat_id:
             return
         operator = str(payload.get("operator_open_id") or "")
-        if config.allowed_open_ids and operator not in config.allowed_open_ids:
-            try:
-                transport.send_card(chat_id, no_permission_card(operator))
-            except Exception as exc:
-                print(f"[bridge] permission card failed: {exc}", flush=True)
-            return
+        if operator and operator not in config.allowed_open_ids:
+            if setup is not None and setup.claim_operator(operator):
+                config.add_operator(operator)
+            else:
+                try:
+                    transport.send_card(chat_id, no_permission_card(operator))
+                except Exception as exc:
+                    print(f"[bridge] permission card failed: {exc}", flush=True)
+                return
+        elif operator and setup is not None and setup.is_active():
+            setup.claim_operator(operator)
         project = config.project_for_chat(chat_id)
         if not project:
             if onboarding is not None:
