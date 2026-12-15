@@ -281,6 +281,7 @@ def make_action_handler(
     deduper: EventDeduper,
     notify: Callable[[str, str], None] | None = None,
     progress: ProgressController | None = None,
+    manager_holder: dict[str, Any] | None = None,
 ):
     def handle(
         value: dict[str, Any],
@@ -306,6 +307,31 @@ def make_action_handler(
             }
         if progress is not None:
             progress.note_interaction()
+
+        action = str(value.get("action") or "")
+        if action == "stop_session":
+            manager = (manager_holder or {}).get("manager")
+            if manager is None:
+                return {
+                    "ok": False,
+                    "toast": {"type": "error", "content": "停止不可用"},
+                }
+            target = str(value.get("session_id") or "")
+            try:
+                record = manager.stop(target)
+            except Exception as exc:
+                return {
+                    "ok": False,
+                    "toast": {"type": "error", "content": f"停止失败：{exc}"},
+                }
+            short_id = str(record.get("id") or "")[:8]
+            display = str(record.get("display_name") or "会话")
+            send_notice(f"已停止：{display}（{short_id}）")
+            return {
+                "ok": True,
+                "toast": {"type": "success", "content": f"已停止 {short_id}"},
+            }
+
         pending_id = str(value.get("pending_id") or "")
         choice = str(value.get("choice") or "")
         if not pending_id or not choice:
@@ -670,6 +696,7 @@ def _make_transport(
     store: PendingStore,
     deduper: EventDeduper,
     progress: ProgressController | None = None,
+    manager_holder: dict[str, Any] | None = None,
 ) -> FeishuTransport:
     holder: dict[str, FeishuTransport] = {}
 
@@ -687,7 +714,13 @@ def _make_transport(
         threading.Thread(target=send, daemon=True).start()
 
     handler = make_action_handler(
-        config, broker, store, deduper, notify=notify, progress=progress
+        config,
+        broker,
+        store,
+        deduper,
+        notify=notify,
+        progress=progress,
+        manager_holder=manager_holder,
     )
     transport = FeishuTransport(config, handler)
     holder["transport"] = transport
@@ -771,9 +804,18 @@ def cmd_serve(args: argparse.Namespace) -> int:
     deduper = EventDeduper(config.state_dir / "event-dedupe.json")
     broker = PendingBroker(store)
     progress = ProgressController(config)
-    transport = _make_transport(config, broker, store, deduper, progress=progress)
+    manager_holder: dict[str, Any] = {}
+    transport = _make_transport(
+        config,
+        broker,
+        store,
+        deduper,
+        progress=progress,
+        manager_holder=manager_holder,
+    )
     progress.attach(transport)
     manager = SessionManager(config, transport, store, broker, progress=progress)
+    manager_holder["manager"] = manager
     transport.on_message = make_message_handler(
         config, manager, transport, deduper, progress=progress
     )
@@ -834,6 +876,18 @@ def cmd_stop(args: argparse.Namespace) -> int:
         print(body.get("error", "控制端口不可达"), file=sys.stderr)
         return 1
     print(json.dumps(body, ensure_ascii=False))
+    return 0 if 200 <= status < 300 else 1
+
+
+def cmd_stop_session(args: argparse.Namespace) -> int:
+    config = load_config(args.project)
+    status, body = control_request(
+        config.state_dir, "POST", "/stop", {"id": args.session_id}
+    )
+    if status == 0:
+        print(body.get("error", "控制端口不可达"), file=sys.stderr)
+        return 1
+    print(json.dumps(body, ensure_ascii=False, indent=2))
     return 0 if 200 <= status < 300 else 1
 
 
@@ -967,6 +1021,11 @@ def build_parser() -> argparse.ArgumentParser:
     stop = sub.add_parser("stop", help="停止 serve 进程")
     stop.add_argument("--project", default=".", help="项目根目录")
     stop.set_defaults(func=cmd_stop)
+
+    stop_session = sub.add_parser("stop-session", help="停止一个会话")
+    stop_session.add_argument("session_id", help="完整 id 或唯一前缀")
+    stop_session.add_argument("--project", default=".", help="项目根目录")
+    stop_session.set_defaults(func=cmd_stop_session)
 
     autostart = sub.add_parser("autostart", help="开机自启：on / off / status")
     autostart.add_argument("action", choices=["on", "off", "status"])

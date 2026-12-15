@@ -483,6 +483,7 @@ def progress_card(
     detail: str = "",
     template: str = "blue",
     title_prefix: str = "进度",
+    session_key: str | None = None,
 ) -> dict[str, Any]:
     """Progress / started / finished card. Never includes code or diffs."""
     safe_label, _ = redact_text(label, 80)
@@ -505,4 +506,16 @@ def progress_card(
         safe_detail, _ = redact_text(detail, 400)
         lines.append("")
         lines.append(safe_detail)
-    return _card(f"{title_prefix} · {project_name}", template, "\n".join(lines))
+    buttons = None
+    if session_key:
+        buttons = [
+            {
+                "tag": "button",
+                "text": {"tag": "plain_text", "content": "停止"},
+                "type": "danger",
+                "value": {"action": "stop_session", "session_id": session_key},
+            }
+        ]
+    return _card(
+        f"{title_prefix} · {project_name}", template, "\n".join(lines), buttons
+    )

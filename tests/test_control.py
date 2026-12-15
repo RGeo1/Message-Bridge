@@ -36,6 +36,11 @@ class FakeManager:
     def list(self):
         return []
 
+    def stop(self, session_id):
+        if session_id == "missing":
+            raise ValueError("找不到会话：missing")
+        return {"id": session_id, "state": "stopped"}
+
 
 def test_control_server_roundtrip(tmp_path: Path):
     manager = FakeManager()
@@ -61,6 +66,26 @@ def test_control_server_roundtrip(tmp_path: Path):
 
         code, body = request(tmp_path, "GET", "/sessions")
         assert code == 200 and body["sessions"] == []
+    finally:
+        server.stop()
+
+
+def test_control_server_stop_session(tmp_path: Path):
+    manager = FakeManager()
+    config = SimpleNamespace(state_dir=tmp_path, project_chats={})
+    server = ControlServer(tmp_path, config, manager, port=0)
+    server.start()
+    try:
+        code, body = request(tmp_path, "POST", "/stop", {"id": "session-1"})
+        assert code == 200
+        assert body["state"] == "stopped"
+
+        code, body = request(tmp_path, "POST", "/stop", {"id": "missing"})
+        assert code == 404
+        assert "找不到" in body["error"]
+
+        code, body = request(tmp_path, "POST", "/stop", {})
+        assert code == 400
     finally:
         server.stop()
 

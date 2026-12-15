@@ -106,11 +106,15 @@ class ProgressController:
         self.transport = transport
 
     def make_reporter(
-        self, project_name: str, label: str, chat_id: str
+        self,
+        project_name: str,
+        label: str,
+        chat_id: str,
+        session_key: str | None = None,
     ) -> "ProgressReporter":
         if self.transport is None:
             raise RuntimeError("ProgressController.attach() must be called first")
-        return ProgressReporter(self, project_name, label, chat_id)
+        return ProgressReporter(self, project_name, label, chat_id, session_key)
 
     # --------------------------------------------------------------- prefs
 
@@ -183,12 +187,14 @@ class ProgressReporter:
         project_name: str,
         label: str,
         chat_id: str,
+        session_key: str | None = None,
     ):
         self.controller = controller
         self.transport = controller.transport
         self.project_name = project_name
         self.label = label
         self.chat_id = chat_id
+        self.session_key = session_key
         now = controller.clock()
         self.started_at = now
         self.last_sent = now
@@ -214,6 +220,7 @@ class ProgressReporter:
             style=self.controller.style,
             template="blue",
             title_prefix="已启动",
+            session_key=self.session_key,
         )
         try:
             self.transport.send_card(self.chat_id, card)  # type: ignore[union-attr]
@@ -261,6 +268,7 @@ class ProgressReporter:
             self.tool_count,
             style=self.controller.style,
             template="blue",
+            session_key=self.session_key,
         )
         try:
             self.transport.send_card(self.chat_id, card)  # type: ignore[union-attr]

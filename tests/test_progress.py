@@ -205,6 +205,34 @@ def test_compact_style_shows_last_action_only(tmp_path: Path):
     assert "最近动作" not in text
 
 
+def test_start_and_progress_cards_carry_stop_button(tmp_path: Path):
+    controller, transport, clock, _ = _controller(tmp_path, progress_mode="milestones")
+    reporter = controller.make_reporter(
+        "demo", "demo · abcd", "oc_1", session_key="abcd1234"
+    )
+    reporter.start()
+    clock.advance(10)
+    reporter.milestone("Read", {})
+
+    def values(card):
+        return [
+            button["value"]
+            for element in card["elements"]
+            if element.get("tag") == "action"
+            for button in element["actions"]
+        ]
+
+    assert {"action": "stop_session", "session_id": "abcd1234"} in values(
+        transport.cards[0][1]
+    )
+    assert {"action": "stop_session", "session_id": "abcd1234"} in values(
+        transport.cards[1][1]
+    )
+
+    reporter.finish(False, "done")
+    assert values(transport.cards[-1][1]) == []
+
+
 def test_finish_sends_terminal_card(tmp_path: Path):
     controller, transport, clock, _ = _controller(tmp_path)
     reporter = controller.make_reporter("demo", "demo · abcd", "oc_1")

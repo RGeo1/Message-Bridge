@@ -13,7 +13,7 @@ import asyncio
 import json
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from claude_agent_sdk import (
     AssistantMessage,
@@ -107,6 +107,8 @@ class ClaudeHost:
         permission_mode: str = "default",
         display_name: str | None = None,
         progress: ProgressController | None = None,
+        session_key: str | None = None,
+        on_session_id: Callable[[str], None] | None = None,
     ):
         self.config = config
         self.project_dir = Path(project_dir).resolve()
@@ -118,6 +120,8 @@ class ClaudeHost:
         self.project_name = display_name or self.project_dir.name
         self.progress = progress
         self.reporter = None
+        self.session_key = session_key
+        self.on_session_id = on_session_id
         self.session_id = ""
         self._turn_text: list[str] = []
 
@@ -127,7 +131,10 @@ class ClaudeHost:
         if self.progress is not None:
             try:
                 self.reporter = self.progress.make_reporter(
-                    self.project_name, self.project_name, self.chat_id
+                    self.project_name,
+                    self.project_name,
+                    self.chat_id,
+                    self.session_key,
                 )
             except Exception as exc:
                 print(f"[bridge] progress disabled: {exc}", flush=True)
@@ -585,6 +592,8 @@ class ClaudeHost:
                 session_id = (message.data or {}).get("session_id")
                 if session_id:
                     self.session_id = str(session_id)
+                if self.session_id and self.on_session_id is not None:
+                    self.on_session_id(self.session_id)
                 self._log("init", {"model": (message.data or {}).get("model")})
                 await self._progress_start()
             return

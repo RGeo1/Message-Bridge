@@ -19,6 +19,18 @@ class FakeManager:
     def __init__(self):
         self.submitted: list[tuple[str, str]] = []
         self.records: list[dict] = []
+        self.stopped: list[str] = []
+        self.stop_error: str | None = None
+
+    def stop(self, session_id: str) -> dict:
+        if self.stop_error:
+            raise ValueError(self.stop_error)
+        self.stopped.append(session_id)
+        return {
+            "id": "abcd1234efgh",
+            "display_name": "demo · abcd",
+            "state": "stopped",
+        }
 
     def submit(self, project: str, task: str) -> dict:
         self.submitted.append((project, task))
@@ -213,10 +225,41 @@ def test_sessions_with_no_records(tmp_path: Path):
     assert "暂无会话" in transport.sent[0][1]
 
 
-def test_stop_is_phase_c_placeholder(tmp_path: Path):
-    _, _, transport, handler = _setup(tmp_path)
+def test_stop_session(tmp_path: Path):
+    _, manager, transport, handler = _setup(tmp_path)
     handler(_payload(content=json.dumps({"text": "@_user_1 /stop abcd1234"})))
-    assert "Phase C" in transport.sent[0][1]
+    assert manager.stopped == ["abcd1234"]
+    assert "已停止" in transport.sent[0][1]
+
+
+def test_stop_without_id_lists_running(tmp_path: Path):
+    _, manager, transport, handler = _setup(tmp_path)
+    manager.records = [
+        {
+            "id": "abcd1234efgh",
+            "chat_id": "oc_1",
+            "state": "running",
+            "display_name": "demo · abcd",
+            "started_at": time.time(),
+        }
+    ]
+    handler(_payload(content=json.dumps({"text": "@_user_1 /stop"})))
+    reply = transport.sent[0][1]
+    assert "用法" in reply
+    assert "abcd1234" in reply
+
+
+def test_stop_without_id_and_no_running(tmp_path: Path):
+    _, _, transport, handler = _setup(tmp_path)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /stop"})))
+    assert "没有运行中的会话" in transport.sent[0][1]
+
+
+def test_stop_unknown_session(tmp_path: Path):
+    _, manager, transport, handler = _setup(tmp_path)
+    manager.stop_error = "找不到会话：zzz"
+    handler(_payload(content=json.dumps({"text": "@_user_1 /stop zzz"})))
+    assert "停止失败" in transport.sent[0][1]
 
 
 def test_unknown_command_replies_help(tmp_path: Path):
