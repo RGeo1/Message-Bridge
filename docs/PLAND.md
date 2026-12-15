@@ -4,8 +4,8 @@
 > 每次阶段推进、发版、重要决策或 PR 合并后必须更新本文件（约束见 CLAUDE.md）。
 
 最后更新：2026-12-16
-当前版本：0.3.0（已发布，tag `v0.3.0`；一条命令配置在 Unreleased）
-当前分支：`main` @ `2371cd7`
+当前版本：0.3.1（发版中，包含一条命令配置）
+当前分支：`release/0.3.1`
 
 ---
 
@@ -69,12 +69,12 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | 0.3.0（已发布；tag `v0.3.0`；GitHub Release 含 wheel/sdist） |
-| 分支 / HEAD | `main` @ `2371cd7` |
-| 远程 | `origin/main` 同步（PR #15 已合并） |
-| CI | green（PR #15：pytest 185 tests 39s + build 33s） |
+| 当前版本 | 0.3.1（发版中；包含一条命令配置） |
+| 分支 / HEAD | `release/0.3.1`（基于 `main` @ `a5d76d0`） |
+| 远程 | 分支未推送 |
+| CI | 发版分支待跑；本地 185 tests 全绿 |
 | 本地测试 | 185 passed |
-| 工作区 | 同步状态文档更新，待提交 |
+| 工作区 | 版本/文档更新，待提交 |
 | 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C）、#9（Card 2.0）、#10（0.2.0 发版）、#11（帮助卡）、#12（群内初始化）、#13（0.3.0 分发）、#14（新用户文档）、#15（一条命令配置） |
 | 运行形态 | `bridge serve` 常驻 + Card 2.0 卡片 + 一条命令配置 + 群内初始化 + 群 @机器人 命令 + 自适应进度 + 单会话停止 |
 | 当前阶段 | 0.3.0 已发布；一条命令配置已合并（Unreleased）；下一步按需 0.4.0 多 IM / 0.5.0 多 agent |
@@ -83,10 +83,10 @@
 
 - **0.3.0 已发布**：PR #13 合并（`e61e490`），tag `v0.3.0`，GitHub Release 含 wheel/sdist。
 - 新用户文档（PR #14）与一条命令配置（PR #15）已合并；真实群 E2E PASS。
+- **0.3.1 发版中**：wheel/sdist 将包含 `feishu-bridge setup` / `/feishu-setup`。
 - 测试基线：`pytest -q` → 185 passed；CI 同时跑 build job。
 - 配置模式：15 分钟、单操作人、首个 @bot 发送者自动加入白名单，首个绑定完成后结束；跨进程状态已修复。
-- **下一步（按需）**：发布包含一条命令配置的新版本（0.3.1），或 0.4.0 多 IM / 0.5.0 多 agent。
-- 当前发布版 0.3.0 的 wheel 不含 `setup`；仓库 main 已包含。
+- **下一步**：0.3.1 PR 合并 → tag `v0.3.1` → GitHub Release 附件；之后按需 0.4.0 多 IM / 0.5.0 多 agent。
 - 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。
 - Phase B 关键文件：`bridge/progress.py`（自适应与偏好）、`bridge/activity.py`（本机空闲）、`bridge/claude_host.py`（进度钩子）、`bridge/message_handler.py`（`/progress`）、`docs/plans/2026-12-15-0.2.0-phase-b-plan.md`。
 - 进度卡行为：E2E 记录 `docs/record/2026-12-15-phase-b-e2e.md`；首个里程碑立即发送，之后 milestones 模式 10s 防抖。
@@ -129,6 +129,7 @@
 | 2026-12-16 | 0.3.0 分发 | wheel/sdist、干净 venv 安装、CI build、autostart wheel 修复 | PASS，PR #13 + `v0.3.0` Release | `2026-12-16-0.3.0-release.md` |
 | 2026-12-16 | 新用户文档 | 飞书应用/凭证/open_id/群初始化/命令快速开始 | PASS，PR #14 | README「新用户快速开始」 |
 | 2026-12-16 | 一条命令配置 | `feishu-bridge setup` + `/feishu-setup`，自动白名单与绑定 | PASS，PR #15，真实群 E2E（185 tests） | `docs/record/2026-12-16-one-command-setup.md` |
+| 2026-12-16 | 0.3.1 发版 | 将一条命令配置打入 wheel/sdist | 发版中 | 本次提交 |
 
 ---
 
@@ -140,6 +141,7 @@
 | 0.1.x | 多问题卡 | 一卡多题、单选/多选混用、每题自由补充（下拉+输入，与选项互斥）、混合场景覆盖、一次提交 | 并入 0.2.0（不发 0.1.1） |
 | 0.2.0 | 完整远程控制 | 手机发起任务、手机看进度、手机停止、Card 2.0 | ✅ 已发布 |
 | 0.3.0 | 分发 | wheel/sdist、干净环境安装、GitHub Release | ✅ 已发布 |
+| 0.3.1 | 一条命令配置 | `feishu-bridge setup` + `/feishu-setup` 进入 wheel | 发版中 |
 | 0.4.0 | 多 IM | ChannelAdapter；企业微信/Slack/Telegram | 按需 |
 | 0.5.0 | 多 agent | AgentAdapter；Codex/Antigravity/DSH 等 | 按需 |
 | 0.6.0 | 团队/增强 | 多用户、权限、队列、附件等 | 可选 |

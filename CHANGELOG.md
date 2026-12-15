@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.1] — 2026-12-16
+
 ### Changed
 
 - New-user onboarding: the README now walks through Feishu app creation,

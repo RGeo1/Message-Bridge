@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：**0.3.0 已发布**（2026-12-16）；main 已包含**一条命令配置**（`feishu-bridge setup` / Claude Code `/feishu-setup`，尚未打进 0.3.0 wheel）。包含手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡与群内初始化。185 tests。下一步发布新版本或按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
+**状态**：**0.3.1 已发布**（2026-12-16）：wheel/sdist 已包含**一条命令配置**（`feishu-bridge setup` / Claude Code `/feishu-setup`）。同时包含手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡与群内初始化。185 tests。下一步按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
 
 ## 目标
 
@@ -40,7 +40,7 @@ docs/      设计文档与执行记录
 
 前提：已完成「新用户快速开始 → 1. 创建飞书自建应用」，并把 App ID/Secret 写入 `.env`。
 
-> 0.3.0 wheel **尚未包含** `setup` 命令；仓库版（editable）或下一个版本可用。wheel 用户请按下方「手动流程」。
+> **0.3.1+** 的 wheel 已包含 `setup`；0.3.0 及更早的 wheel 请升级，或按下方「手动流程」。
 
 ### 第一次配置（Claude Code）
 
@@ -107,8 +107,9 @@ docs/      设计文档与执行记录
 
 ### 2. 安装
 
-- **0.3.0 wheel**：见「安装 → 方式一」。它**不包含** `setup` 命令，请按本页步骤 4–6 手动配置。
-- **仓库版**：见「安装 → 方式二」；可用上方的 `/feishu-setup` 一条命令完成白名单与群绑定。
+- **0.3.1+ wheel**：见「安装 → 方式一」；可用上方的 `/feishu-setup` 一条命令完成白名单与群绑定。
+- **0.3.0 及更早的 wheel**：不包含 `setup`，请按本页步骤 4–6 手动配置，或升级。
+- **仓库版**：见「安装 → 方式二」；同样支持 `/feishu-setup`。
 
 ### 3. 配置凭证
 
@@ -135,7 +136,7 @@ ALLOWED_OPEN_IDS=
 feishu-bridge serve
 ```
 
-白名单为空时所有命令都会被拒绝，这是正常的；下一步先获取你的 `open_id`。仓库版可直接用 `/feishu-setup` 跳过这一手动流程。
+白名单为空时所有命令都会被拒绝，这是正常的；下一步先获取你的 `open_id`。0.3.1+ 可直接用 `/feishu-setup` 跳过这一手动流程。
 
 ### 5. 获取 open_id 并加入白名单
 
@@ -185,13 +186,13 @@ feishu-bridge autostart off
 
 ## 安装
 
-**方式一：wheel（0.3.0+，推荐）**
+**方式一：wheel（0.3.1+，推荐）**
 
-从 GitHub Release 下载 `feishu_develop_bridge-0.3.0-py3-none-any.whl`：
+从 GitHub Release 下载 `feishu_develop_bridge-0.3.1-py3-none-any.whl`：
 
 ```bash
 python -m venv .venv
-.venv\Scripts\pip install feishu_develop_bridge-0.3.0-py3-none-any.whl
+.venv\Scripts\pip install feishu_develop_bridge-0.3.1-py3-none-any.whl
 .venv\Scripts\feishu-bridge --help
 ```
 
