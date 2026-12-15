@@ -20,6 +20,7 @@ from .control import ControlServer, request as control_request
 from .feishu import FeishuTransport
 from .idempotency import EventDeduper
 from .message_handler import make_message_handler
+from .progress import ProgressController
 from .redact import redact_text
 from .router import (
     done_card,
@@ -279,6 +280,7 @@ def make_action_handler(
     store: PendingStore,
     deduper: EventDeduper,
     notify: Callable[[str, str], None] | None = None,
+    progress: ProgressController | None = None,
 ):
     def handle(
         value: dict[str, Any],
@@ -302,6 +304,8 @@ def make_action_handler(
                 "ok": False,
                 "toast": {"type": "error", "content": "操作人不在白名单"},
             }
+        if progress is not None:
+            progress.note_interaction()
         pending_id = str(value.get("pending_id") or "")
         choice = str(value.get("choice") or "")
         if not pending_id or not choice:
@@ -661,7 +665,11 @@ def make_action_handler(
 
 
 def _make_transport(
-    config: Config, broker: PendingBroker, store: PendingStore, deduper: EventDeduper
+    config: Config,
+    broker: PendingBroker,
+    store: PendingStore,
+    deduper: EventDeduper,
+    progress: ProgressController | None = None,
 ) -> FeishuTransport:
     holder: dict[str, FeishuTransport] = {}
 
@@ -679,7 +687,7 @@ def _make_transport(
         threading.Thread(target=send, daemon=True).start()
 
     handler = make_action_handler(
-        config, broker, store, deduper, notify=notify
+        config, broker, store, deduper, notify=notify, progress=progress
     )
     transport = FeishuTransport(config, handler)
     holder["transport"] = transport
@@ -707,7 +715,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     store.expire_open()
     deduper = EventDeduper(config.state_dir / "event-dedupe.json")
     broker = PendingBroker(store)
-    transport = _make_transport(config, broker, store, deduper)
+    progress = ProgressController(config)
+    transport = _make_transport(config, broker, store, deduper, progress=progress)
+    progress.attach(transport)
 
     async def run() -> str:
         broker.bind_loop(asyncio.get_running_loop())
@@ -720,6 +730,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             store,
             broker,
             permission_mode=args.permission_mode,
+            progress=progress,
         )
         try:
             return await host.run(args.prompt, resume=args.resume)
@@ -759,9 +770,13 @@ def cmd_serve(args: argparse.Namespace) -> int:
     store.expire_open()
     deduper = EventDeduper(config.state_dir / "event-dedupe.json")
     broker = PendingBroker(store)
-    transport = _make_transport(config, broker, store, deduper)
-    manager = SessionManager(config, transport, store, broker)
-    transport.on_message = make_message_handler(config, manager, transport, deduper)
+    progress = ProgressController(config)
+    transport = _make_transport(config, broker, store, deduper, progress=progress)
+    progress.attach(transport)
+    manager = SessionManager(config, transport, store, broker, progress=progress)
+    transport.on_message = make_message_handler(
+        config, manager, transport, deduper, progress=progress
+    )
     control: ControlServer | None = None
 
     async def run() -> None:

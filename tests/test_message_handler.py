@@ -33,7 +33,32 @@ class FakeManager:
         return list(self.records)
 
 
-def _setup(tmp_path: Path):
+class FakeProgress:
+    def __init__(self):
+        self.mode = "auto"
+        self.style = "compact"
+        self.interactions = 0
+        self.resets = 0
+
+    def note_interaction(self) -> None:
+        self.interactions += 1
+
+    def status_text(self) -> str:
+        return "进度模式：auto（来源：config）"
+
+    def set_mode(self, mode: str) -> None:
+        self.mode = mode
+
+    def set_style(self, style: str) -> None:
+        self.style = style
+
+    def reset(self) -> None:
+        self.mode = "auto"
+        self.style = "compact"
+        self.resets += 1
+
+
+def _setup(tmp_path: Path, progress=None):
     project = tmp_path / "demo"
     project.mkdir()
     config = Config(
@@ -46,7 +71,9 @@ def _setup(tmp_path: Path):
     manager = FakeManager()
     transport = FakeTransport()
     deduper = EventDeduper(tmp_path / "dedupe.json")
-    handler = make_message_handler(config, manager, transport, deduper)
+    handler = make_message_handler(
+        config, manager, transport, deduper, progress=progress
+    )
     return project, manager, transport, handler
 
 
@@ -196,3 +223,51 @@ def test_unknown_command_replies_help(tmp_path: Path):
     _, _, transport, handler = _setup(tmp_path)
     handler(_payload(content=json.dumps({"text": "@_user_1 /deploy now"})))
     assert "未知命令" in transport.sent[0][1]
+
+
+def test_progress_status_reply(tmp_path: Path):
+    progress = FakeProgress()
+    _, _, transport, handler = _setup(tmp_path, progress=progress)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /progress"})))
+    assert "进度模式" in transport.sent[0][1]
+    assert progress.interactions == 1
+
+
+def test_progress_sets_mode_and_persists(tmp_path: Path):
+    progress = FakeProgress()
+    _, _, transport, handler = _setup(tmp_path, progress=progress)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /progress off"})))
+    assert progress.mode == "off"
+    assert "已记忆" in transport.sent[0][1]
+
+
+def test_progress_sets_style(tmp_path: Path):
+    progress = FakeProgress()
+    _, _, transport, handler = _setup(tmp_path, progress=progress)
+    handler(
+        _payload(content=json.dumps({"text": "@_user_1 /progress style detailed"}))
+    )
+    assert progress.style == "detailed"
+    assert "已记忆" in transport.sent[0][1]
+
+
+def test_progress_reset(tmp_path: Path):
+    progress = FakeProgress()
+    _, _, transport, handler = _setup(tmp_path, progress=progress)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /progress reset"})))
+    assert progress.resets == 1
+    assert "config 默认" in transport.sent[0][1]
+
+
+def test_progress_invalid_argument_shows_usage(tmp_path: Path):
+    progress = FakeProgress()
+    _, _, transport, handler = _setup(tmp_path, progress=progress)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /progress loud"})))
+    assert "用法" in transport.sent[0][1]
+
+
+def test_message_interaction_resets_progress_backoff(tmp_path: Path):
+    progress = FakeProgress()
+    _, _, _, handler = _setup(tmp_path, progress=progress)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /help"})))
+    assert progress.interactions == 1

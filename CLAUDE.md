@@ -4,9 +4,11 @@
 
 ## 当前阶段
 
-**0.1.0 已发布到 main**（2026-12-14，PR #1 合并，CI green）。**0.2.0 Phase D 多问题卡已完成**（2026-12-15，单卡多问题、单选/多选混用、每题自由补充与选项互斥、表单下拉+输入一次提交）。**0.2.0 Phase A 已完成并合并（2026-12-15，PR #6，CI green）**：`im.message.receive_v1` kill-gate 通过，群 @机器人 支持 `/run`、`/sessions`、`/help`；`/stop` 留到 Phase C。92 tests。计划见 `docs/plans/2026-12-15-0.2.0-phase-a-plan.md`，记录见 `docs/record/2026-12-15-phase-a-*.md`。
+**0.1.0 已发布到 main**（2026-12-14，PR #1 合并，CI green）。**0.2.0 Phase D 多问题卡已完成**（2026-12-15，单卡多问题、单选/多选混用、每题自由补充与选项互斥、表单下拉+输入一次提交）。**0.2.0 Phase A 已完成并合并（2026-12-15，PR #6，CI green）**：`im.message.receive_v1` kill-gate 通过，群 @机器人 支持 `/run`、`/sessions`、`/help`；`/stop` 留到 Phase C。计划见 `docs/plans/2026-12-15-0.2.0-phase-a-plan.md`，记录见 `docs/record/2026-12-15-phase-a-*.md`。
 
-**下一步：0.2.0 Phase B（手机看进度）**——先写计划（`progress_mode = off | milestones | interval`、节流、启动/进度/完成卡），再实现。详见 `docs/PLAND.md` 4.1。
+**0.2.0 Phase B 已完成（2026-12-15，分支待合并）**：自适应进度卡（默认 `auto`：本机空闲门控 + 退避；`milestones` / `interval` / `off`），`/progress` 偏好持久化。120 tests，E2E PASS。计划见 `docs/plans/2026-12-15-0.2.0-phase-b-plan.md`，记录见 `docs/record/2026-12-15-phase-b-e2e.md`。
+
+**下一步：Phase B 分支评审 + PR 合并，然后进入 0.2.0 Phase C（手机停止）**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
 

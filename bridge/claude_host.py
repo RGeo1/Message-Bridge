@@ -33,6 +33,7 @@ from claude_agent_sdk import (
 
 from .config import Config
 from .feishu import FeishuTransport
+from .progress import ProgressController
 from .redact import redact_text
 from .router import (
     done_card,
@@ -105,6 +106,7 @@ class ClaudeHost:
         broker: PendingBroker,
         permission_mode: str = "default",
         display_name: str | None = None,
+        progress: ProgressController | None = None,
     ):
         self.config = config
         self.project_dir = Path(project_dir).resolve()
@@ -114,12 +116,22 @@ class ClaudeHost:
         self.broker = broker
         self.permission_mode = permission_mode
         self.project_name = display_name or self.project_dir.name
+        self.progress = progress
+        self.reporter = None
         self.session_id = ""
         self._turn_text: list[str] = []
 
     # ------------------------------------------------------------------- run
 
     async def run(self, prompt: str, resume: str | None = None) -> str:
+        if self.progress is not None:
+            try:
+                self.reporter = self.progress.make_reporter(
+                    self.project_name, self.project_name, self.chat_id
+                )
+            except Exception as exc:
+                print(f"[bridge] progress disabled: {exc}", flush=True)
+                self.reporter = None
         options = ClaudeAgentOptions(
             cwd=str(self.project_dir),
             permission_mode=self.permission_mode,
@@ -574,6 +586,7 @@ class ClaudeHost:
                 if session_id:
                     self.session_id = str(session_id)
                 self._log("init", {"model": (message.data or {}).get("model")})
+                await self._progress_start()
             return
 
         if isinstance(message, AssistantMessage):
@@ -586,6 +599,7 @@ class ClaudeHost:
                 elif isinstance(block, ToolUseBlock):
                     print(f"[tool] {block.name}", flush=True)
                     self._log("tool_use", {"tool": block.name})
+                    await self._progress_milestone(block.name, block.input)
             if message.session_id:
                 self.session_id = message.session_id
             return
@@ -597,17 +611,21 @@ class ClaudeHost:
             if not detail:
                 detail = f"stop_reason={message.stop_reason}"
             template = "red" if message.is_error else "green"
-            card = status_card(
-                self.project_name,
-                "出错" if message.is_error else "完成",
-                detail,
-                template,
-            )
-            try:
-                await asyncio.to_thread(self.transport.send_card, self.chat_id, card)
-            except Exception as exc:
-                # A Feishu outage must not fail the Claude turn.
-                print(f"[bridge] status card send failed: {exc}", flush=True)
+            finished = await self._progress_finish(message.is_error, detail)
+            if not finished:
+                card = status_card(
+                    self.project_name,
+                    "出错" if message.is_error else "完成",
+                    detail,
+                    template,
+                )
+                try:
+                    await asyncio.to_thread(
+                        self.transport.send_card, self.chat_id, card
+                    )
+                except Exception as exc:
+                    # A Feishu outage must not fail the Claude turn.
+                    print(f"[bridge] status card send failed: {exc}", flush=True)
             self._log(
                 "result",
                 {
@@ -620,6 +638,33 @@ class ClaudeHost:
             self._turn_text.clear()
 
     # --------------------------------------------------------------- helpers
+
+    async def _progress_start(self) -> None:
+        if self.reporter is None:
+            return
+        try:
+            await asyncio.to_thread(self.reporter.start)
+        except Exception as exc:
+            print(f"[bridge] progress start failed: {exc}", flush=True)
+
+    async def _progress_milestone(self, tool: str, input_data: Any) -> None:
+        if self.reporter is None:
+            return
+        try:
+            await asyncio.to_thread(
+                self.reporter.milestone, tool, input_data if isinstance(input_data, dict) else {}
+            )
+        except Exception as exc:
+            print(f"[bridge] progress milestone failed: {exc}", flush=True)
+
+    async def _progress_finish(self, is_error: bool, detail: str) -> bool:
+        if self.reporter is None:
+            return False
+        try:
+            return await asyncio.to_thread(self.reporter.finish, is_error, detail)
+        except Exception as exc:
+            print(f"[bridge] progress finish failed: {exc}", flush=True)
+            return False
 
     async def _send_pending_card(self, pending: Pending, card: dict[str, Any]) -> bool:
         try:
