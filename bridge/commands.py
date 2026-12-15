@@ -13,7 +13,7 @@ HELP_TEXT = (
     "/run <任务> — 在当前群对应的项目里开新会话\n"
     "/sessions — 查看本群会话\n"
     "/progress — 查看/调整进度推送（auto/off/milestones/interval）\n"
-    "/stop <短 id> — 停止会话（Phase C 提供）\n"
+    "/stop <短 id> — 停止一个会话\n"
     "/help — 显示本帮助"
 )
 

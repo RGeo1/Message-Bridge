@@ -117,6 +117,22 @@ def test_bash_summary_redacts_secret():
     assert fake not in summary
 
 
+def test_progress_card_stop_button():
+    card = progress_card(
+        "demo",
+        "demo · abcd",
+        "运行中",
+        10,
+        ["Read: a.py"],
+        1,
+        session_key="abcd1234",
+    )
+    assert {"action": "stop_session", "session_id": "abcd1234"} in _values(card)
+
+    plain = progress_card("demo", "demo · abcd", "运行中", 10, [], 0)
+    assert _values(plain) == []
+
+
 def test_progress_card_styles():
     compact = progress_card(
         "demo", "demo · abcd", "运行中", 65, ["Read: a.py"], 3, style="compact"

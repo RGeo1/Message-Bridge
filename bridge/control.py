@@ -165,7 +165,7 @@ class ControlServer:
                     else:
                         threading.Thread(target=server.shutdown, daemon=True).start()
                     return
-                if self.path != "/sessions":
+                if self.path not in {"/sessions", "/stop"}:
                     self._send(404, {"error": "not found"})
                     return
                 try:
@@ -173,6 +173,21 @@ class ControlServer:
                     payload = json.loads(self.rfile.read(length) or b"{}")
                 except (ValueError, OSError):
                     self._send(400, {"error": "invalid json"})
+                    return
+                if self.path == "/stop":
+                    target = str(payload.get("id") or "").strip()
+                    if not target:
+                        self._send(400, {"error": "id is required"})
+                        return
+                    try:
+                        record = server.bridge_manager.stop(target)
+                    except ValueError as exc:
+                        self._send(404, {"error": str(exc)})
+                        return
+                    except Exception as exc:
+                        self._send(400, {"error": str(exc)})
+                        return
+                    self._send(200, record)
                     return
                 project = str(payload.get("project") or "").strip()
                 prompt = str(payload.get("prompt") or "").strip()

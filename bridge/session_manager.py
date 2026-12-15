@@ -18,6 +18,7 @@ from typing import Any
 from .claude_host import ClaudeHost
 from .config import Config
 from .feishu import FeishuTransport
+from .router import done_card
 from .sessions import PendingBroker, PendingStore
 
 PERMISSION_MODES = {
@@ -45,9 +46,10 @@ class SessionRecord:
     display_name: str
     started_at: float = field(default_factory=time.time)
     session_id: str = ""
-    state: str = "running"  # running | done | error
+    state: str = "running"  # running | done | error | stopped
     error: str = ""
     task: asyncio.Task | None = None
+    host: Any = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -111,6 +113,13 @@ class SessionManager:
 
         session_id = uuid.uuid4().hex
         display_name = f"{project_path.name} · {session_id[:4]}"
+        record = SessionRecord(
+            id=session_id,
+            project=str(project_path),
+            chat_id=chat_id,
+            permission_mode=permission_mode,
+            display_name=display_name,
+        )
         host = ClaudeHost(
             self.config,
             project_path,
@@ -121,14 +130,10 @@ class SessionManager:
             permission_mode=permission_mode,
             display_name=display_name,
             progress=self.progress,
+            session_key=session_id,
+            on_session_id=lambda sid: setattr(record, "session_id", sid),
         )
-        record = SessionRecord(
-            id=session_id,
-            project=str(project_path),
-            chat_id=chat_id,
-            permission_mode=permission_mode,
-            display_name=display_name,
-        )
+        record.host = host
         with self._lock:
             self._records[session_id] = record
             self._prune_locked()
@@ -140,7 +145,8 @@ class SessionManager:
             record.session_id = await host.run(prompt)
             record.state = "done"
         except asyncio.CancelledError:
-            record.state = "done"
+            if record.state != "stopped":
+                record.state = "stopped"
             raise
         except Exception as exc:  # keep the daemon alive
             record.state = "error"
@@ -159,8 +165,58 @@ class SessionManager:
             record = self._records.get(session_id)
             return record.to_dict() if record else None
 
+    def stop(self, session_id: str) -> dict[str, Any]:
+        """Stop one running session (full id or unique prefix)."""
+        token = str(session_id or "").strip()
+        if not token:
+            raise ValueError("缺少会话 id")
+        with self._lock:
+            matches = [
+                r
+                for r in self._records.values()
+                if r.id == token or r.id.startswith(token)
+            ]
+            if not matches:
+                raise ValueError(f"找不到会话：{token}")
+            if len(matches) > 1:
+                raise ValueError(f"短 id 不唯一：{token}")
+            record = matches[0]
+            if record.state != "running":
+                return record.to_dict()
+            record.state = "stopped"
+
+        sdk_id = record.session_id or (
+            record.host.session_id if record.host is not None else ""
+        )
+        task = record.task
+        if task is not None and not task.done() and self.loop is not None:
+            self.loop.call_soon_threadsafe(task.cancel)
+        self._finish_pendings(record, sdk_id)
+        return record.to_dict()
+
+    def _finish_pendings(self, record: SessionRecord, sdk_id: str) -> None:
+        if not sdk_id:
+            return
+        project_name = Path(record.project).name
+        for pending in self.store.open_items():
+            if pending.session_id != sdk_id:
+                continue
+            self.store.finish(pending.id, "stopped")
+            if not pending.message_id:
+                continue
+            try:
+                self.transport.update_card(
+                    pending.message_id,
+                    done_card(project_name, "会话", "已停止", "用户停止了会话。"),
+                )
+            except Exception as exc:
+                print(f"[bridge] stop card update failed: {exc}", flush=True)
+
     def shutdown(self) -> None:
         with self._lock:
+            for record in self._records.values():
+                if record.state == "running":
+                    record.state = "stopped"
             tasks = [r.task for r in self._records.values() if r.task and not r.task.done()]
         for task in tasks:
             task.cancel()

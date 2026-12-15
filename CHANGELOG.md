@@ -22,6 +22,10 @@ All notable changes to this project are documented here.
   phone interaction; `milestones`, `interval`, and `off` modes. Progress never
   includes code or diffs. `/progress` switches mode/style and persists the
   preference across restarts; `/progress reset` returns to config defaults.
+- Stop a single session from the phone: `/stop <short id>` or the Stop button on
+  started/progress cards. Stopping cancels the session task, marks the record
+  `stopped`, and turns its open pending cards into “stopped”. Also available as
+  `POST /stop` on the loopback control server and `feishu-bridge stop-session`.
 
 ## [0.1.0] — 2026-12-14
 

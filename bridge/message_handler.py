@@ -163,7 +163,39 @@ def make_message_handler(
             return
 
         if command.name == "stop":
-            reply(chat_id, "停止功能将在 Phase C 提供。")
+            target = command.arg.strip()
+            if not target:
+                running = [
+                    item
+                    for item in manager.list()
+                    if item.get("chat_id") == chat_id
+                    and item.get("state") == "running"
+                ]
+                if running:
+                    lines = ["用法：/stop <短 id>", "", "运行中的会话："]
+                    lines.extend(
+                        f"{str(item.get('id') or '')[:8]}  "
+                        f"{item.get('display_name') or ''}"
+                        for item in running
+                    )
+                    reply(chat_id, "\n".join(lines))
+                else:
+                    reply(chat_id, "用法：/stop <短 id>（当前没有运行中的会话）")
+                return
+            try:
+                record = manager.stop(target)
+            except Exception as exc:
+                reply(chat_id, f"停止失败：{exc}")
+                return
+            short_id = str(record.get("id") or "")[:8]
+            display = str(record.get("display_name") or "会话")
+            if record.get("state") == "stopped":
+                reply(chat_id, f"已停止：{display}（{short_id}）")
+            else:
+                reply(
+                    chat_id,
+                    f"会话当前状态：{record.get('state')}（{display} / {short_id}）",
+                )
             return
 
         reply(chat_id, f"未知命令。\n\n{HELP_TEXT}")

@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：0.1.0 已发布到 main（2026-12-14）；多问题卡、0.2.0 Phase A（手机 @机器人 `/run`）与 Phase B（自适应进度）已合并（PR #6、#7）；120 tests，E2E PASS。下一步 Phase C：手机停止。总计划见 `docs/PLAND.md`。
+**状态**：0.1.0 已发布到 main（2026-12-14）；多问题卡与 0.2.0 Phase A/B/C 已完成（Phase A/B 已合并，Phase C 分支待合并）：`/run`、自适应进度、`/stop` 与卡片停止按钮。135 tests，E2E PASS。总计划见 `docs/PLAND.md`。
 
 ## 目标
 
@@ -62,7 +62,8 @@ python -m bridge.main serve
 # 另开终端：提交会话 / 查看 / 停止
 python -m bridge.main start --project . --prompt "实现 X"
 python -m bridge.main sessions
-python -m bridge.main stop
+python -m bridge.main stop-session <短 id>   # 停止一个会话
+python -m bridge.main stop                    # 停止 serve 进程
 
 # 本地进度（headless 时看会话与事件）
 python -m bridge.main events --limit 30
@@ -88,7 +89,7 @@ python -m bridge.main autostart off
 | `/run <任务>` | 在当前群对应的项目里开新会话，回“已提交”及短 id |
 | `/sessions` | 列出本群会话（短 id、状态、已运行时长） |
 | `/progress` | 查看/调整进度推送：`auto`、`off`、`milestones`、`interval`；`style compact|detailed`；`reset` |
-| `/stop <短 id>` | 停止会话（Phase C 提供，当前为占位提示） |
+| `/stop <短 id>` | 停止会话；不带 id 时显示用法与运行中会话 |
 | `/help` | 显示命令说明 |
 
 要求：
@@ -100,7 +101,7 @@ python -m bridge.main autostart off
 
 ### 进度推送（自适应）
 
-默认 `auto`：只有本机键鼠空闲 ≥ `progress_active_idle_s` 且距上次进度足够久时才发；间隔会随“无手机交互的发送次数”退避（上限 `progress_max_gap_s`），你点卡或发消息后重置。在本机写代码时手机不会被进度卡打扰。`milestones` 为事件驱动（首个里程碑立即发，之后 10s 防抖），`interval` 为固定间隔，`off` 只保留完成/出错状态卡。
+默认 `auto`：只有本机键鼠空闲 ≥ `progress_active_idle_s` 且距上次进度足够久时才发；间隔会随“无手机交互的发送次数”退避（上限 `progress_max_gap_s`），你点卡或发消息后重置。在本机写代码时手机不会被进度卡打扰。`milestones` 为事件驱动（首个里程碑立即发，之后 10s 防抖），`interval` 为固定间隔，`off` 只保留完成/出错状态卡。启动卡和进度卡带「停止」按钮，可直接中止会话。
 
 `config.toml` 可选：
 

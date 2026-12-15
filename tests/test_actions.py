@@ -8,6 +8,22 @@ from bridge.main import make_action_handler
 from bridge.sessions import PendingBroker, PendingStore
 
 
+class FakeManager:
+    def __init__(self):
+        self.stopped: list[str] = []
+        self.error: str | None = None
+
+    def stop(self, session_id: str) -> dict:
+        if self.error:
+            raise ValueError(self.error)
+        self.stopped.append(session_id)
+        return {
+            "id": "abcd1234efgh",
+            "display_name": "demo · abcd",
+            "state": "stopped",
+        }
+
+
 def _config(tmp_path: Path) -> Config:
     return Config(
         app_id="cli_test",
@@ -37,6 +53,97 @@ def test_whitelist_rejects_unknown_operator(tmp_path: Path):
 
     assert result["ok"] is False
     assert store.get(pending.id).status == "open"
+
+
+def test_stop_button_calls_manager(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    manager = FakeManager()
+    handler = make_action_handler(
+        _config(tmp_path),
+        PendingBroker(store),
+        store,
+        EventDeduper(tmp_path / "dedupe.json"),
+        manager_holder={"manager": manager},
+    )
+
+    result = handler(
+        {"action": "stop_session", "session_id": "abcd1234"},
+        "ou_ok",
+        "event-1",
+        "chat",
+        "msg",
+    )
+
+    assert result["ok"] is True
+    assert manager.stopped == ["abcd1234"]
+
+
+def test_stop_button_rejects_unknown_operator(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    manager = FakeManager()
+    handler = make_action_handler(
+        _config(tmp_path),
+        PendingBroker(store),
+        store,
+        EventDeduper(tmp_path / "dedupe.json"),
+        manager_holder={"manager": manager},
+    )
+
+    result = handler(
+        {"action": "stop_session", "session_id": "abcd1234"},
+        "ou_other",
+        "event-1",
+        "chat",
+        "msg",
+    )
+
+    assert result["ok"] is False
+    assert manager.stopped == []
+
+
+def test_stop_button_without_manager(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    handler = make_action_handler(
+        _config(tmp_path),
+        PendingBroker(store),
+        store,
+        EventDeduper(tmp_path / "dedupe.json"),
+    )
+
+    result = handler(
+        {"action": "stop_session", "session_id": "abcd1234"},
+        "ou_ok",
+        "event-1",
+        "chat",
+        "msg",
+    )
+
+    assert result["ok"] is False
+    assert "停止不可用" in result["toast"]["content"]
+
+
+def test_stop_button_reports_manager_error(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    manager = FakeManager()
+    manager.error = "找不到会话：zzz"
+    handler = make_action_handler(
+        _config(tmp_path),
+        PendingBroker(store),
+        store,
+        EventDeduper(tmp_path / "dedupe.json"),
+        manager_holder={"manager": manager},
+    )
+
+    result = handler(
+        {"action": "stop_session", "session_id": "zzz"},
+        "ou_ok",
+        "event-1",
+        "chat",
+        "msg",
+    )
+
+    assert result["ok"] is False
+    assert "停止失败" in result["toast"]["content"]
 
 
 def test_first_click_resolves_and_returns_updated_card(tmp_path: Path):
