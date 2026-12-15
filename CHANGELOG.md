@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-16
+
 ### Added
 
 - Command discovery: rich help cards (`/help`, `/help <command>`), help aliases
@@ -17,6 +19,9 @@ All notable changes to this project are documented here.
   Feishu does not deliver `bot_added` (e.g. bot selected while creating the group).
   Stale bindings from disbanded groups are released automatically when the same
   project is bound to a new group.
+- Distributable builds: wheel and sdist, version read from `bridge.__version__`,
+  a CI build job that installs the wheel in a clean venv, and autostart support
+  for wheel installs (no repository `bridge/` directory required).
 
 ## [0.2.0] — 2026-12-15
 

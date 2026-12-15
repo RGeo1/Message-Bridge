@@ -56,8 +56,10 @@ def enable(
     state = Path(state_dir or default_state_dir())
     startup = Path(start_dir or startup_dir())
     project = Path(project_root).resolve()
-    if not (project / "bridge").is_dir():
-        raise SystemExit(f"{project} 不是 feishu-develop-bridge 项目根目录。")
+    if not project.is_dir():
+        raise SystemExit(f"目录不存在：{project}")
+    # A wheel install has no repository `bridge/` directory; only the working
+    # directory matters for loading a project `.env` at startup.
 
     state.mkdir(parents=True, exist_ok=True)
     startup.mkdir(parents=True, exist_ok=True)

@@ -29,8 +29,26 @@ def test_enable_and_disable(tmp_path: Path):
     assert not Path(result["command"]).exists()
 
 
-def test_enable_rejects_non_project(tmp_path: Path):
+def test_enable_accepts_plain_directory_for_wheel_install(tmp_path: Path):
+    project = tmp_path / "plain"
+    project.mkdir()
+    state = tmp_path / "state"
+    startup = tmp_path / "startup"
+
+    result = autostart.enable(project, state_dir=state, start_dir=startup)
+
+    assert result["enabled"] == "true"
+    command = Path(result["command"]).read_text(encoding="utf-8")
+    assert "bridge.main serve" in command
+    assert str(project) in command
+
+
+def test_enable_rejects_missing_directory(tmp_path: Path):
     import pytest
 
     with pytest.raises(SystemExit):
-        autostart.enable(tmp_path, state_dir=tmp_path / "s", start_dir=tmp_path / "st")
+        autostart.enable(
+            tmp_path / "missing",
+            state_dir=tmp_path / "s",
+            start_dir=tmp_path / "st",
+        )
