@@ -210,9 +210,11 @@ class Config:
 
     def require_operator_whitelist(self) -> None:
         if not self.allowed_open_ids:
-            raise SystemExit(
-                "ALLOWED_OPEN_IDS 为空。请把你的飞书 open_id 加入 "
-                f"{self.config_path} 或环境变量后再运行（C0 记录里已有你的 open_id）。"
+            print(
+                "[bridge] 白名单为空：所有操作都会被拒绝。"
+                "在群里 @机器人 发一条消息即可获取你的 open_id，"
+                "加入 allowed_open_ids 后重启 serve。",
+                flush=True,
             )
 
 

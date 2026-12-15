@@ -133,7 +133,12 @@ def make_message_handler(
 
         sender = str(payload.get("sender_open_id") or "")
         if sender not in config.allowed_open_ids:
-            reply(chat_id, "无权限：该操作人不在白名单。")
+            print(f"[bridge] rejected operator open_id={sender}", flush=True)
+            reply(
+                chat_id,
+                f"无权限。你的 open_id 是 {sender or '（未知）'}；"
+                "请让管理员把它加入 allowed_open_ids 后重启 serve。",
+            )
             return
         if progress is not None:
             progress.note_interaction()

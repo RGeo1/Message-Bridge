@@ -18,7 +18,9 @@
 
 **0.3.0 已发布（2026-12-16，PR #13，tag `v0.3.0`）**：wheel/sdist + GitHub Release；版本单一来源 `bridge.__version__`；CI 增加 build job；autostart 支持 wheel 安装。174 tests。
 
-**下一步（按需）：0.4.0 多 IM / 0.5.0 多 agent；无紧急任务**。详见 `docs/PLAND.md` 4.1。
+**新用户文档（2026-12-16，分支 `feat/new-user-guide`）**：README 增加飞书应用创建、凭证、`open_id` 发现、群内初始化、命令快速开始；白名单为空不再阻止启动，未授权回复会带 `open_id`。
+
+**下一步（按需）：合并文档分支；之后 0.4.0 多 IM / 0.5.0 多 agent**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
 

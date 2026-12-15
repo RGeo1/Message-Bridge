@@ -36,6 +36,108 @@ tests/
 docs/      设计文档与执行记录
 ```
 
+## 新用户快速开始
+
+### 0. 准备
+
+- Windows 10/11（当前主要在 Windows 验证）
+- Python **3.14+**
+- **Claude Code CLI 已安装并登录**（终端能运行 `claude`；bridge 通过 `claude-agent-sdk` 调用本机 Claude Code）
+- 飞书账号，且有创建企业自建应用的权限
+
+### 1. 创建飞书自建应用
+
+1. 打开 <https://open.feishu.cn/app> → 创建企业自建应用。
+2. 「添加应用能力」→ 机器人。
+3. 「权限管理」按控制台实际名称开通：
+   - 发送消息（`im:message` / `im:message:send_as_bot`）
+   - 获取群组中 @机器人 消息（`im:message.group_at_msg:readonly`）
+   - 获取群列表（`im:chat:readonly`，初始化扫描需要）
+   - 控制台提示的群信息/群成员读取权限
+4. 「事件与回调」→ 使用**长连接**：
+   - 回调配置：`card.action.trigger`（卡片回传交互）
+   - 事件配置：`im.message.receive_v1`（接收消息）
+   - 建议：`im.chat.member.bot.added_v1`（机器人进群）
+5. 「版本管理与发布」→ 创建版本并发布（企业可能需要管理员审核）。
+6. 「凭证与基础信息」→ 记下 **App ID / App Secret**。
+
+### 2. 安装
+
+见下方「安装」；下载 0.3.0 的 wheel 并安装。
+
+### 3. 配置凭证
+
+创建状态目录和 `.env`（PowerShell）：
+
+```powershell
+mkdir "$env:LOCALAPPDATA\feishu-dev-bridge" -Force
+notepad "$env:LOCALAPPDATA\feishu-dev-bridge\.env"
+```
+
+内容：
+
+```ini
+FEISHU_APP_ID=cli_xxxxxxxx
+FEISHU_APP_SECRET=xxxxxxxx
+ALLOWED_OPEN_IDS=
+```
+
+也可以使用真实环境变量。`ALLOWED_OPEN_IDS` 可以先留空。
+
+### 4. 启动
+
+```powershell
+feishu-bridge serve
+```
+
+白名单为空时所有命令都会被拒绝，这是正常的；下一步先获取你的 `open_id`。
+
+### 5. 获取 open_id 并加入白名单
+
+1. 把机器人拉进一个飞书群。
+2. 在群里 @机器人 发任意消息（如“你好”）。
+3. 机器人会回复：`无权限。你的 open_id 是 ou_xxxxxxxx...`。
+4. 把它写入 `.env`：
+
+```ini
+ALLOWED_OPEN_IDS=ou_xxxxxxxx
+```
+
+5. 重启 serve（`feishu-bridge stop` 后重新 `feishu-bridge serve`）。
+
+### 6. 初始化项目群
+
+- 机器人被拉进未配置的群后会自动发「初始化配置」卡（或在群里 @机器人）。
+- 填入**项目根目录的绝对路径**并提交。
+- 收到「初始化完成」即可使用；无需重启。
+
+### 7. 使用
+
+```text
+@机器人 /run 实现登录页
+@机器人 /sessions
+@机器人 /stop <短 id>
+@机器人 /progress
+@机器人 /help
+```
+
+推荐先发 `/help`；不知道命令时随便 @机器人 说话也会回帮助。
+
+### 8. 可选：开机自启
+
+```powershell
+feishu-bridge autostart on --project "$env:USERPROFILE"
+feishu-bridge autostart status
+feishu-bridge autostart off
+```
+
+### 常见问题
+
+- **收不到卡片**：确认事件/权限已发布版本；重启 `feishu-bridge serve`；同一个飞书应用只能有一个长连接客户端。
+- **建群时同时拉机器人没反应**：bridge 每 30 秒扫描未配置群并补发初始化卡；也可以 @机器人 触发。
+- **无权限**：回复/提示里会带你的 `open_id`，加入白名单后重启。
+- **本地排查**：`feishu-bridge status`、`feishu-bridge events --limit 30`、`feishu-bridge watch`。
+
 ## 安装
 
 **方式一：wheel（0.3.0+，推荐）**
@@ -69,28 +171,37 @@ python -m venv .venv
 
 ```bash
 # 常驻：一个飞书长连接，托管多个 Claude 会话
-python -m bridge.main serve
+feishu-bridge serve
 
 # 另开终端：提交会话 / 查看 / 停止
-python -m bridge.main start --project . --prompt "实现 X"
-python -m bridge.main sessions
-python -m bridge.main stop-session <短 id>   # 停止一个会话
-python -m bridge.main stop                    # 停止 serve 进程
+feishu-bridge start --project . --prompt "实现 X"
+feishu-bridge sessions
+feishu-bridge stop-session <短 id>   # 停止一个会话
+feishu-bridge stop                    # 停止 serve 进程
 
 # 本地进度（headless 时看会话与事件）
-python -m bridge.main events --limit 30
-python -m bridge.main watch
+feishu-bridge events --limit 30
+feishu-bridge watch
 
 # 单轮（不开 serve）
-python -m bridge.main run --project . --prompt "实现 X"
+feishu-bridge run --project . --prompt "实现 X"
 
 # 可选：开机自启（默认关闭）
-python -m bridge.main autostart on --project .
-python -m bridge.main autostart status
-python -m bridge.main autostart off
+feishu-bridge autostart on --project .
+feishu-bridge autostart status
+feishu-bridge autostart off
 ```
 
-配置在 `%LOCALAPPDATA%\feishu-dev-bridge\config.toml`（项目根 → 群、白名单、超时）；状态与 pending 也在同一目录。
+仓库开发时可用 `python -m bridge.main <命令>` 替代 `feishu-bridge <命令>`。
+
+状态目录是 `%LOCALAPPDATA%\feishu-dev-bridge`：
+
+- `.env`：飞书凭证与白名单（也可用真实环境变量）
+- `config.toml`：项目映射、白名单、进度/超时等可选配置
+- `bindings.json`：群内初始化写入的动态绑定
+- `pending.json` / `events.jsonl`：待决与事件记录
+
+`config.toml` 里明确写了 `allowed_open_ids` 时，会覆盖 `.env`/环境变量里的白名单（防止旧项目 `.env` 放宽权限）。
 
 ### 手机 @机器人
 
@@ -107,8 +218,8 @@ python -m bridge.main autostart off
 要求：
 
 - 飞书应用已订阅事件 `im.message.receive_v1`，并开通群聊 @机器人 消息读取权限。
-- 发送人在 `config.toml` 的 `allowed_open_ids` 白名单内。
-- 群必须在 `[projects]` 中映射到项目根；未配置群会被拒绝。
+- 发送人在白名单（`config.toml` 的 `allowed_open_ids` 或 `.env` 的 `ALLOWED_OPEN_IDS`）内。
+- 群尚未绑定项目时，机器人会引导初始化；已绑定群直接使用。
 - 同一个飞书应用同时只能有一个长连接客户端，只运行一个 `serve`。
 
 ### 不知道命令怎么办

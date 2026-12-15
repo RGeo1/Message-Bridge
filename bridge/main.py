@@ -314,7 +314,10 @@ def make_action_handler(
         if operator not in config.allowed_open_ids:
             return {
                 "ok": False,
-                "toast": {"type": "error", "content": "操作人不在白名单"},
+                "toast": {
+                    "type": "error",
+                    "content": f"操作人不在白名单（open_id: {operator or '未知'}）",
+                },
             }
         if progress is not None:
             progress.note_interaction()
