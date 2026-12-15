@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-15
+
 ### Added
 
 - Multi-question cards: one `ask_user` can ask up to 5 questions (single or multi
@@ -12,7 +14,7 @@ All notable changes to this project are documented here.
   mutually exclusive (text wins); one Submit returns every answer.
 - Feishu message entry (`im.message.receive_v1`) for group @bot commands:
   `/run <task>` starts a session in the chat's project, `/sessions` lists sessions
-  for that chat, `/help` shows usage; `/stop` is a Phase C placeholder.
+  for that chat, `/help` shows usage.
   Whitelist, chat→project routing, `message_id` de-duplication, ignored bots /
   non-text / non-@ messages, and a 4000-character task limit.
 - `BRIDGE_DEBUG_EVENTS=1` logs inbound message payloads locally for kill-gate
