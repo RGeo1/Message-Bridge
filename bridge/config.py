@@ -59,6 +59,12 @@ class Config:
     default_chat_id: str | None = None
     allowed_open_ids: set[str] = field(default_factory=set)
     ask_timeout_s: float = 600.0
+    progress_mode: str = "auto"
+    progress_style: str = "compact"
+    progress_interval_s: float = 60.0
+    progress_active_idle_s: float = 120.0
+    progress_min_gap_s: float = 60.0
+    progress_max_gap_s: float = 600.0
 
     @property
     def config_path(self) -> Path:
@@ -106,6 +112,28 @@ class Config:
             )
 
 
+PROGRESS_MODES = {"auto", "off", "milestones", "interval"}
+PROGRESS_STYLES = {"compact", "detailed"}
+
+
+def _progress_mode(value: object) -> str:
+    mode = str(value or "").strip().lower()
+    return mode if mode in PROGRESS_MODES else "auto"
+
+
+def _progress_style(value: object) -> str:
+    style = str(value or "").strip().lower()
+    return style if style in PROGRESS_STYLES else "compact"
+
+
+def _progress_seconds(value: object, default: float, minimum: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, number)
+
+
 def _read_toml(path: Path) -> dict:
     if not path.is_file():
         return {}
@@ -145,6 +173,8 @@ def load_config(project_dir: str | Path | None = None) -> Config:
     app_id = os.environ.get("FEISHU_APP_ID") or os.environ.get("APP_ID") or ""
     app_secret = os.environ.get("FEISHU_APP_SECRET") or os.environ.get("APP_SECRET") or ""
     default_chat_id = data.get("default_chat_id") or os.environ.get("FEISHU_CHAT_ID") or None
+    min_gap = _progress_seconds(data.get("progress_min_gap_s"), 60.0, 5.0)
+    max_gap = _progress_seconds(data.get("progress_max_gap_s"), 600.0, min_gap)
 
     return Config(
         app_id,
@@ -154,4 +184,12 @@ def load_config(project_dir: str | Path | None = None) -> Config:
         default_chat_id=default_chat_id,
         allowed_open_ids=allowed,
         ask_timeout_s=float(data.get("ask_timeout_s", 600)),
+        progress_mode=_progress_mode(data.get("progress_mode")),
+        progress_style=_progress_style(data.get("progress_style")),
+        progress_interval_s=_progress_seconds(data.get("progress_interval_s"), 60.0, 5.0),
+        progress_active_idle_s=_progress_seconds(
+            data.get("progress_active_idle_s"), 120.0, 0.0
+        ),
+        progress_min_gap_s=min_gap,
+        progress_max_gap_s=max(max_gap, min_gap),
     )

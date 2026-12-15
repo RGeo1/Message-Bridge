@@ -31,6 +31,58 @@ def test_load_config_reads_toml_and_env(tmp_path: Path, monkeypatch):
     assert config.allowed_open_ids == {"ou_3"}
 
 
+def test_progress_config_parsing(tmp_path: Path, monkeypatch):
+    state = tmp_path / "state"
+    state.mkdir()
+    monkeypatch.setattr(config_module, "default_state_dir", lambda: state)
+    monkeypatch.setenv("FEISHU_APP_ID", "cli_test")
+    monkeypatch.setenv("FEISHU_APP_SECRET", "secret_test")
+    monkeypatch.setenv("ALLOWED_OPEN_IDS", "ou_1")
+    (state / "config.toml").write_text(
+        'progress_mode = "milestones"\n'
+        'progress_style = "detailed"\n'
+        "progress_interval_s = 30\n"
+        "progress_active_idle_s = 45\n"
+        "progress_min_gap_s = 20\n"
+        "progress_max_gap_s = 120\n",
+        encoding="utf-8",
+    )
+
+    config = config_module.load_config(tmp_path / "demo")
+
+    assert config.progress_mode == "milestones"
+    assert config.progress_style == "detailed"
+    assert config.progress_interval_s == 30
+    assert config.progress_active_idle_s == 45
+    assert config.progress_min_gap_s == 20
+    assert config.progress_max_gap_s == 120
+
+
+def test_progress_config_invalid_values_fall_back(tmp_path: Path, monkeypatch):
+    state = tmp_path / "state"
+    state.mkdir()
+    monkeypatch.setattr(config_module, "default_state_dir", lambda: state)
+    monkeypatch.setenv("FEISHU_APP_ID", "cli_test")
+    monkeypatch.setenv("FEISHU_APP_SECRET", "secret_test")
+    monkeypatch.setenv("ALLOWED_OPEN_IDS", "ou_1")
+    (state / "config.toml").write_text(
+        'progress_mode = "sometimes"\n'
+        'progress_style = "fancy"\n'
+        "progress_interval_s = 1\n"
+        "progress_min_gap_s = 2\n"
+        "progress_max_gap_s = 3\n",
+        encoding="utf-8",
+    )
+
+    config = config_module.load_config(tmp_path / "demo")
+
+    assert config.progress_mode == "auto"
+    assert config.progress_style == "compact"
+    assert config.progress_interval_s == 5
+    assert config.progress_min_gap_s == 5
+    assert config.progress_max_gap_s == 5
+
+
 def test_config_whitelist_overrides_env(tmp_path: Path, monkeypatch):
     state = tmp_path / "state"
     state.mkdir()

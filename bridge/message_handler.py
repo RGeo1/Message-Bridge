@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
 from .commands import HELP_TEXT, MAX_TASK_CHARS, parse_command
-from .config import Config
+from .config import PROGRESS_MODES, PROGRESS_STYLES, Config
 from .feishu import FeishuTransport
 from .idempotency import EventDeduper
 
@@ -45,6 +45,7 @@ def make_message_handler(
     manager: "SessionManager",
     transport: FeishuTransport,
     deduper: EventDeduper,
+    progress: Any = None,
 ) -> Callable[[MessagePayload], None]:
     def reply(chat_id: str, text: str) -> None:
         try:
@@ -73,6 +74,8 @@ def make_message_handler(
         if sender not in config.allowed_open_ids:
             reply(chat_id, "无权限：该操作人不在白名单。")
             return
+        if progress is not None:
+            progress.note_interaction()
 
         project = config.project_for_chat(chat_id)
         if not project:
@@ -121,6 +124,42 @@ def make_message_handler(
                     f"{elapsed}s  {item.get('display_name') or ''}"
                 )
             reply(chat_id, "\n".join(lines))
+            return
+
+        if command.name == "progress":
+            if progress is None:
+                reply(chat_id, "进度控制不可用。")
+                return
+            parts = command.arg.split()
+            if not parts:
+                reply(chat_id, progress.status_text())
+                return
+            action = parts[0].lower()
+            if action in PROGRESS_MODES and len(parts) == 1:
+                progress.set_mode(action)
+                reply(chat_id, f"进度模式已设为 {action}（已记忆）。")
+                return
+            if (
+                action == "style"
+                and len(parts) == 2
+                and parts[1].lower() in PROGRESS_STYLES
+            ):
+                style = parts[1].lower()
+                progress.set_style(style)
+                reply(chat_id, f"进度风格已设为 {style}（已记忆）。")
+                return
+            if action == "reset" and len(parts) == 1:
+                progress.reset()
+                reply(
+                    chat_id,
+                    f"已恢复 config 默认：{progress.mode} / {progress.style}。",
+                )
+                return
+            reply(
+                chat_id,
+                "用法：/progress [auto|off|milestones|interval|"
+                "style compact|detailed|reset]",
+            )
             return
 
         if command.name == "stop":

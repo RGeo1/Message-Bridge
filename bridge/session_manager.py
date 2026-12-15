@@ -67,12 +67,18 @@ class SessionManager:
     MAX_RECORDS = 50
 
     def __init__(
-        self, config: Config, transport: FeishuTransport, store: PendingStore, broker: PendingBroker
+        self,
+        config: Config,
+        transport: FeishuTransport,
+        store: PendingStore,
+        broker: PendingBroker,
+        progress: Any = None,
     ):
         self.config = config
         self.transport = transport
         self.store = store
         self.broker = broker
+        self.progress = progress
         self.loop: asyncio.AbstractEventLoop | None = None
         self._lock = threading.RLock()
         self._records: dict[str, SessionRecord] = {}
@@ -114,6 +120,7 @@ class SessionManager:
             self.broker,
             permission_mode=permission_mode,
             display_name=display_name,
+            progress=self.progress,
         )
         record = SessionRecord(
             id=session_id,

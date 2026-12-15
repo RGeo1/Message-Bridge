@@ -12,6 +12,7 @@ HELP_TEXT = (
     "可用命令：\n"
     "/run <任务> — 在当前群对应的项目里开新会话\n"
     "/sessions — 查看本群会话\n"
+    "/progress — 查看/调整进度推送（auto/off/milestones/interval）\n"
     "/stop <短 id> — 停止会话（Phase C 提供）\n"
     "/help — 显示本帮助"
 )
@@ -35,6 +36,6 @@ def parse_command(text: str) -> Command:
     parts = clean.split(maxsplit=1)
     name = parts[0][1:].strip().lower()
     arg = parts[1].strip() if len(parts) > 1 else ""
-    if name in {"run", "sessions", "stop", "help"}:
+    if name in {"run", "sessions", "progress", "stop", "help"}:
         return Command(name, arg)
     return Command("unknown", clean)

@@ -17,6 +17,11 @@ All notable changes to this project are documented here.
   non-text / non-@ messages, and a 4000-character task limit.
 - `BRIDGE_DEBUG_EVENTS=1` logs inbound message payloads locally for kill-gate
   verification (no content is sent to Feishu).
+- Adaptive progress cards: started / milestone / finished cards, with `auto`
+  mode driven by local keyboard/mouse idle time and a backoff that resets on
+  phone interaction; `milestones`, `interval`, and `off` modes. Progress never
+  includes code or diffs. `/progress` switches mode/style and persists the
+  preference across restarts; `/progress reset` returns to config defaults.
 
 ## [0.1.0] — 2026-12-14
 

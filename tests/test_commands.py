@@ -15,6 +15,10 @@ def test_parse_commands_without_args():
     assert parse_command("@_user_1 /sessions") == Command("sessions", "")
     assert parse_command("@_user_1 /help") == Command("help", "")
     assert parse_command("@_user_1 /stop abcd1234") == Command("stop", "abcd1234")
+    assert parse_command("@_user_1 /progress") == Command("progress", "")
+    assert parse_command("@_user_1 /progress style detailed") == Command(
+        "progress", "style detailed"
+    )
 
 
 def test_parse_unknown_command():

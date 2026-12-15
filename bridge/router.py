@@ -459,3 +459,50 @@ def done_card(project_name: str, kind: str, outcome: str, detail: str = "") -> d
     if safe_detail:
         body += f"\n\n{safe_detail}"
     return _card(f"已处理 · {project_name}", template, body)
+
+
+def _format_elapsed(seconds: float) -> str:
+    total = int(max(0.0, seconds))
+    if total < 60:
+        return f"{total}s"
+    minutes, sec = divmod(total, 60)
+    if minutes < 60:
+        return f"{minutes}m{sec:02d}s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h{minutes:02d}m"
+
+
+def progress_card(
+    project_name: str,
+    label: str,
+    state: str,
+    elapsed_s: float,
+    actions: list[str],
+    tool_count: int,
+    style: str = "compact",
+    detail: str = "",
+    template: str = "blue",
+    title_prefix: str = "进度",
+) -> dict[str, Any]:
+    """Progress / started / finished card. Never includes code or diffs."""
+    safe_label, _ = redact_text(label, 80)
+    lines = [
+        f"**状态**: {state}",
+        f"**会话**: {safe_label}",
+        f"**已运行**: {_format_elapsed(elapsed_s)}",
+    ]
+    if style == "detailed":
+        lines.append(f"**工具调用**: {tool_count} 次")
+        if actions:
+            lines.append("**最近动作**:")
+            for action in list(actions)[-3:]:
+                safe_action, _ = redact_text(str(action), 120)
+                lines.append(f"- {safe_action}")
+    elif actions:
+        safe_action, _ = redact_text(str(actions[-1]), 120)
+        lines.append(f"**最近**: {safe_action}")
+    if detail:
+        safe_detail, _ = redact_text(detail, 400)
+        lines.append("")
+        lines.append(safe_detail)
+    return _card(f"{title_prefix} · {project_name}", template, "\n".join(lines))

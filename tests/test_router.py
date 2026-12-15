@@ -3,6 +3,7 @@ from bridge.router import (
     multi_question_card,
     permission_card,
     plan_card,
+    progress_card,
     question_card,
     summarize_tool_input,
     text_card,
@@ -114,3 +115,24 @@ def test_bash_summary_redacts_secret():
     fake = "sk-" + "a" * 12
     summary, _ = summarize_tool_input("Bash", {"command": "token=" + fake + " run"})
     assert fake not in summary
+
+
+def test_progress_card_styles():
+    compact = progress_card(
+        "demo", "demo · abcd", "运行中", 65, ["Read: a.py"], 3, style="compact"
+    )
+    body = compact["elements"][0]["content"]
+    assert compact["header"]["title"]["content"] == "进度 · demo"
+    assert "运行中" in body
+    assert "1m05s" in body
+    assert "最近" in body
+    assert "工具调用" not in body
+
+    detailed = progress_card(
+        "demo", "demo · abcd", "运行中", 65, ["Read: a.py", "Edit: b.py"], 3,
+        style="detailed",
+    )
+    body = detailed["elements"][0]["content"]
+    assert "工具调用**: 3 次" in body
+    assert "最近动作" in body
+    assert "Edit: b.py" in body

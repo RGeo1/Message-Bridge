@@ -4,8 +4,8 @@
 > 每次阶段推进、发版、重要决策或 PR 合并后必须更新本文件（约束见 CLAUDE.md）。
 
 最后更新：2026-12-15
-当前版本：0.1.0（多问题卡 + 0.2.0 Phase A 在 Unreleased）
-当前分支：`main` @ `aaf8c90`
+当前版本：0.1.0（多问题卡 + 0.2.0 Phase A/B 在 Unreleased）
+当前分支：`feat/phase-b-progress`（Phase B，待合并）
 
 ---
 
@@ -69,23 +69,23 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | 0.1.0（Unreleased: 多问题卡 + Phase A） |
-| 分支 / HEAD | `main` @ `aaf8c90` |
-| 远程 | `origin/main` 同步（PR #6 已合并） |
-| CI | green（PR #6：pytest 92 tests，41s） |
-| 本地测试 | 92 passed |
-| 工作区 | 同步状态文档更新，待提交 |
+| 当前版本 | 0.1.0（Unreleased: 多问题卡 + Phase A/B） |
+| 分支 / HEAD | `feat/phase-b-progress`（基于 `main` @ `5d63af5`） |
+| 远程 | 分支未推送 |
+| CI | 分支未跑；本地 120 tests 全绿 |
+| 本地测试 | 120 passed |
+| 工作区 | Phase B 代码/文档更新，待提交 |
 | 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A） |
-| 运行形态 | `bridge serve` 常驻 + 手机飞书卡片 + 群 @机器人 命令 |
-| 当前阶段 | 0.2.0 远程控制：Phase A/D 完成并合并；Phase B/C 未开始 |
+| 运行形态 | `bridge serve` 常驻 + 手机飞书卡片 + 群 @机器人 命令 + 自适应进度 |
+| 当前阶段 | 0.2.0 远程控制：Phase A/D 已合并，Phase B 完成待合并；Phase C 未开始 |
 
 ### 4.1 恢复上下文（重置会话后从这里开始）
 
-- Phase A 已完成并真实 E2E 通过，PR #6 已合并到 main（CI green）。
-- 测试基线：`pytest -q` → 92 passed。
-- **下一步**：0.2.0 Phase B（手机看进度）——先写计划：`progress_mode = off | milestones | interval`、节流、启动/进度/完成卡；计划完成后再实现。
-- Phase A 关键文件：`bridge/feishu.py`（消息事件）、`bridge/message_handler.py`（过滤/白名单/去重/命令）、`bridge/commands.py`（解析）、`bridge/config.py`（`project_for_chat`）、`docs/plans/2026-12-15-0.2.0-phase-a-plan.md`。
-- 若后续 Phase B/C 发现消息入口问题：回看 `docs/record/2026-12-15-phase-a-killgate.md` 与 `-e2e.md`。
+- Phase B 已完成并真实 E2E 通过；当前在 `feat/phase-b-progress`，待提交/评审/合并。
+- 测试基线：`pytest -q` → 120 passed。
+- **下一步**：Phase B 分支评审 + PR + CI green 后合并；然后进入 0.2.0 Phase C（手机停止）。
+- Phase B 关键文件：`bridge/progress.py`（自适应与偏好）、`bridge/activity.py`（本机空闲）、`bridge/claude_host.py`（进度钩子）、`bridge/message_handler.py`（`/progress`）、`docs/plans/2026-12-15-0.2.0-phase-b-plan.md`。
+- 进度卡行为：E2E 记录 `docs/record/2026-12-15-phase-b-e2e.md`；首个里程碑立即发送，之后 milestones 模式 10s 防抖。
 
 ---
 
@@ -116,6 +116,7 @@
 | 2026-12-15 | 手动全量回归 | 5 种 ask_user + 多问题卡 + 权限允许/拒绝 + 计划三次审阅 + 双群路由 | PASS | `2026-12-15-manual-regression.md` |
 | 2026-12-15 | Phase A kill-gate | 长连接收到 `im.message.receive_v1`，字段齐全 | PASS | `2026-12-15-phase-a-killgate.md` |
 | 2026-12-15 | Phase A E2E | 群 @机器人 `/run` → 会话 → 卡片 → 点选 → 完成 | PASS | `2026-12-15-phase-a-e2e.md` |
+| 2026-12-15 | Phase B E2E | 自适应进度：启动/里程碑/完成、偏好持久化、off/reset | PASS | `2026-12-15-phase-b-e2e.md` |
 
 ---
 
@@ -125,7 +126,7 @@
 |---|---|---|---|
 | 0.1.0 | 可用的远程 HITL | 权限/问题/计划、多会话、双群、自启、本地进度、CI | ✅ 已发布 |
 | 0.1.x | 多问题卡 | 一卡多题、单选/多选混用、每题自由补充（下拉+输入，与选项互斥）、混合场景覆盖、一次提交 | 并入 0.2.0（不发 0.1.1） |
-| 0.2.0 | 完整远程控制 | 手机发起任务、手机看进度、手机停止 | 进行中（A/D 完成，B/C 未开始） |
+| 0.2.0 | 完整远程控制 | 手机发起任务、手机看进度、手机停止 | 进行中（A/B/D 完成，C 未开始） |
 | 0.3.0 | 分发 | wheel/sdist、干净环境安装、可选包索引、发布流程 | 未开始 |
 | 0.4.0 | 多 IM | ChannelAdapter；企业微信/Slack/Telegram | 按需 |
 | 0.5.0 | 多 agent | AgentAdapter；Codex/Antigravity/DSH 等 | 按需 |
@@ -160,13 +161,21 @@
    - `/sessions` 可见；非白名单/未配置群被拒绝
    - 单测 + 真实飞书 E2E
 
-### Phase B · 手机看进度
+### Phase B · 手机看进度（已完成 2026-12-15，待合并）
 
-1. 配置：`progress_mode = off | milestones | interval`，`progress_interval_s`（默认 30）
-2. 会话开始发「已启动」卡
-3. 运行中按节流发「进度」卡：阶段、最近动作、工具名/文件名摘要，不含代码
-4. 结束发「完成/出错」卡（已有）
-5. 验收：手机能看到启动/进度/完成三类；关掉配置后不打扰
+1. 配置（均可选）：
+   - `progress_mode = auto | milestones | interval | off`（默认 `auto`）
+   - `progress_style = compact | detailed`
+   - `progress_interval_s`（60）、`progress_active_idle_s`（120）、
+     `progress_min_gap_s`（60）、`progress_max_gap_s`（600）
+2. `auto`：仅当本机键鼠空闲 ≥ `progress_active_idle_s` 且距上次进度 ≥ 当前间隔时发；
+   间隔按“无手机交互的发送次数”×1.5 退避，点卡/发消息后重置。**不按固定频率。**
+3. `milestones`：事件驱动，首个里程碑立即发，之后 10s 防抖。
+4. `interval`：固定间隔；`off`：不发启动/进度，完成/出错状态卡保留。
+5. 卡片：启动、运行中（状态/耗时/工具名与文件名摘要，不含代码）、完成/出错。
+6. 偏好：`/progress` 切换模式/风格并写入 `progress-prefs.json`，重启后保留；
+   `/progress reset` 回到 config 默认。
+7. 验收：真实 E2E PASS（`2026-12-15-phase-b-e2e.md`）；120 tests。
 
 ### Phase C · 手机停止
 
@@ -303,13 +312,14 @@
 | 2026-12-15 | Web 面板暂不做 | 用户决定 |
 | 2026-12-15 | Phase A 消息入口用长连接，kill-gate 通过 | `2026-12-15-phase-a-killgate.md` |
 | 2026-12-15 | `/stop` 留到 Phase C，Phase A 只做 `/run`、`/sessions`、`/help` | Phase A 计划 |
+| 2026-12-15 | 进度不按固定频率：默认 auto，本机空闲门控 + 退避 + `/progress` 偏好记忆 | `2026-12-15-phase-b-e2e.md` |
 | 2026-12-15 | 多问题卡并入 0.2.0，不单独发 0.1.1 | 本次规划 |
 
 ---
 
 ## 13. 质量与发布流程
 
-- **测试**：pytest（当前 92）；新增行为必须加测试；CI 每次 push/PR 跑 pytest。
+- **测试**：pytest（当前 120）；新增行为必须加测试；CI 每次 push/PR 跑 pytest。
 - **评审**：`/review`、`/qa`；关键阶段做真实飞书 E2E。
 - **发布**：feature branch → PR → CI green → merge → 更新 PLAND/CHANGELOG → 可选 tag。
 - **安全**：`.env` 不入库；飞书只发摘要/选项；`open_id` 白名单；控制面 loopback + token。
