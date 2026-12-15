@@ -63,6 +63,35 @@ def test_multi_question_card_has_per_question_choices():
     assert {"pending_id": "pid6", "choice": "submit"} in values
 
 
+def test_multi_question_card_with_free_text_has_form_inputs():
+    card = multi_question_card(
+        "demo",
+        "pid7",
+        [
+            {
+                "question": "q1",
+                "options": ["A"],
+                "multi_select": False,
+                "allow_free_text": True,
+                "selected": None,
+            },
+            {
+                "question": "q2",
+                "options": ["X"],
+                "multi_select": True,
+                "allow_free_text": True,
+                "selected": [],
+            },
+        ],
+    )
+    forms = [element for element in card["elements"] if element.get("tag") == "form"]
+    assert forms
+    inputs = [item for item in forms[0]["elements"] if item.get("tag") == "input"]
+    assert [item["name"] for item in inputs] == ["answer_0", "answer_1"]
+    buttons = [item for item in forms[0]["elements"] if item.get("tag") == "button"]
+    assert buttons and buttons[0]["value"]["choice"] == "submit"
+
+
 def test_text_card_has_input_and_submit():
     card = text_card("demo", "pid5", "输入修改意见")
     forms = [element for element in card["elements"] if element.get("tag") == "form"]

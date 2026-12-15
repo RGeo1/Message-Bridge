@@ -294,6 +294,7 @@ def multi_question_card(
     intro = f"**共 {len(questions)} 个问题**，答完后点「提交」。"
     if error:
         intro += f"\n\n**{error}**"
+    has_free_text = any(bool(question.get("allow_free_text")) for question in questions)
     elements: list[dict[str, Any]] = [{"tag": "markdown", "content": intro}]
 
     for q_index, question in enumerate(questions):
@@ -313,6 +314,8 @@ def multi_question_card(
             safe_option, _ = redact_text(str(option), 100)
             mark = "✓" if o_index in selected_set else "○"
             lines.append(f"{mark} {safe_option}")
+        if question.get("allow_free_text"):
+            lines.append("_选项与下方补充二选一；填写补充会忽略选项。_")
         elements.append({"tag": "markdown", "content": "\n".join(lines)})
 
         buttons = []
@@ -330,15 +333,49 @@ def multi_question_card(
         for row in _chunk(buttons, BUTTONS_PER_ROW):
             elements.append({"tag": "action", "actions": row})
 
-    elements.append(
-        {
-            "tag": "action",
-            "actions": [
-                _button("提交", "submit", pending_id, "primary"),
-                _button("取消回答", "cancel", pending_id, "danger"),
-            ],
-        }
-    )
+    if has_free_text:
+        form_elements: list[dict[str, Any]] = []
+        for q_index, question in enumerate(questions):
+            if not question.get("allow_free_text"):
+                continue
+            form_elements.append(
+                {
+                    "tag": "input",
+                    "name": f"answer_{q_index}",
+                    "placeholder": {
+                        "tag": "plain_text",
+                        "content": f"Q{q_index + 1} 自行补充（与选项互斥）",
+                    },
+                    "max_length": 1000,
+                }
+            )
+        form_elements.append(
+            {
+                "tag": "button",
+                "name": "submit",
+                "text": {"tag": "plain_text", "content": "提交"},
+                "type": "primary",
+                "action_type": "form_submit",
+                "value": {"pending_id": pending_id, "choice": "submit"},
+            }
+        )
+        elements.append({"tag": "form", "name": "answers_form", "elements": form_elements})
+        elements.append(
+            {
+                "tag": "action",
+                "actions": [_button("取消回答", "cancel", pending_id, "danger")],
+            }
+        )
+    else:
+        elements.append(
+            {
+                "tag": "action",
+                "actions": [
+                    _button("提交", "submit", pending_id, "primary"),
+                    _button("取消回答", "cancel", pending_id, "danger"),
+                ],
+            }
+        )
     return _raw_card(f"多问题 · {project_name}", "blue", elements)
 
 

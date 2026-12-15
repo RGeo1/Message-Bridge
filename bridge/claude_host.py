@@ -347,6 +347,7 @@ class ClaudeHost:
                     "question": question,
                     "options": options,
                     "multi_select": multi,
+                    "allow_free_text": bool(item.get("allow_free_text")),
                     "selected": [] if multi else None,
                 }
             )
@@ -393,9 +394,13 @@ class ClaudeHost:
                     if isinstance(value, int) and 0 <= value < len(item["options"])
                 ]
                 texts = [item["options"][value] for value in indices]
-                lines.append(
-                    f"Q{index}: {', '.join(texts) if texts else '（未选择）'}"
-                )
+                text = str(raw.get("text") or "") if isinstance(raw, dict) else ""
+                if text:
+                    lines.append(f"Q{index}: {text}")
+                elif texts:
+                    lines.append(f"Q{index}: {', '.join(texts)}")
+                else:
+                    lines.append(f"Q{index}: （未回答）")
             return _tool_text("\n".join(lines))
         return _tool_text(str(answer))
 
