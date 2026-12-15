@@ -119,6 +119,7 @@ python -m bridge.main autostart off
 
 ## 文档
 
+- **总执行计划与阶段记录：`docs/PLAND.md`**（每次阶段推进/发版/PR 合并后更新）
 - 设计：`docs/designs/feishu-dev-bridge.md`（DRAFT，2026-12-12 由 /office-hours 生成）
 - C0 执行计划：`docs/plans/2026-12-12-c0-plan.md`
 - 决策：`docs/decisions/`（每个决策一份，日期命名）

@@ -20,6 +20,7 @@ C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.tr
 
 ## 约束
 
+- **必须及时维护 `docs/PLAND.md`**：每次阶段推进、发版、重要决策或 PR 合并后，更新总执行计划与阶段记录，并同步 `docs/record/`；不得只写记录而漏更新 PLAND。
 - 个人工具，不依赖 GR_Worktable 仓库的任何代码。
 - 发往飞书的内容只含：阶段、文件名/摘要、选项、会话标识；不含代码正文、diff、密钥、环境变量。
 - bridge 只监听 loopback；飞书操作人必须通过 `open_id` 白名单校验。
@@ -34,6 +35,7 @@ C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.tr
 
 ## 文档
 
+- 总执行计划与阶段记录：`docs/PLAND.md`（必须及时更新）
 - 使用与新增项目：README「使用 / 新增项目」
 - 设计：`docs/designs/feishu-dev-bridge.md`
 - C0 执行计划：`docs/plans/2026-12-12-c0-plan.md`
