@@ -5,7 +5,7 @@
 
 最后更新：2026-12-15
 当前版本：0.1.0（多问题卡 + 0.2.0 Phase A/B 在 Unreleased）
-当前分支：`feat/phase-b-progress`（Phase B，待合并）
+当前分支：`main` @ `90634c8`
 
 ---
 
@@ -70,20 +70,20 @@
 | 项 | 值 |
 |---|---|
 | 当前版本 | 0.1.0（Unreleased: 多问题卡 + Phase A/B） |
-| 分支 / HEAD | `feat/phase-b-progress`（基于 `main` @ `5d63af5`） |
-| 远程 | 分支未推送 |
-| CI | 分支未跑；本地 120 tests 全绿 |
+| 分支 / HEAD | `main` @ `90634c8` |
+| 远程 | `origin/main` 同步（PR #7 已合并） |
+| CI | green（PR #7：pytest 120 tests，42s） |
 | 本地测试 | 120 passed |
-| 工作区 | Phase B 代码/文档更新，待提交 |
-| 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A） |
+| 工作区 | 同步状态文档更新，待提交 |
+| 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B） |
 | 运行形态 | `bridge serve` 常驻 + 手机飞书卡片 + 群 @机器人 命令 + 自适应进度 |
-| 当前阶段 | 0.2.0 远程控制：Phase A/D 已合并，Phase B 完成待合并；Phase C 未开始 |
+| 当前阶段 | 0.2.0 远程控制：Phase A/B/D 已合并；Phase C 未开始 |
 
 ### 4.1 恢复上下文（重置会话后从这里开始）
 
-- Phase B 已完成并真实 E2E 通过；当前在 `feat/phase-b-progress`，待提交/评审/合并。
+- Phase B 已完成并真实 E2E 通过，PR #7 已合并到 main（CI green）。
 - 测试基线：`pytest -q` → 120 passed。
-- **下一步**：Phase B 分支评审 + PR + CI green 后合并；然后进入 0.2.0 Phase C（手机停止）。
+- **下一步**：0.2.0 Phase C（手机停止）——先写计划：`SessionManager.stop(session_id)`、状态卡停止按钮、`/stop <短 id>`、重启语义；计划完成后再实现。
 - Phase B 关键文件：`bridge/progress.py`（自适应与偏好）、`bridge/activity.py`（本机空闲）、`bridge/claude_host.py`（进度钩子）、`bridge/message_handler.py`（`/progress`）、`docs/plans/2026-12-15-0.2.0-phase-b-plan.md`。
 - 进度卡行为：E2E 记录 `docs/record/2026-12-15-phase-b-e2e.md`；首个里程碑立即发送，之后 milestones 模式 10s 防抖。
 
@@ -126,7 +126,7 @@
 |---|---|---|---|
 | 0.1.0 | 可用的远程 HITL | 权限/问题/计划、多会话、双群、自启、本地进度、CI | ✅ 已发布 |
 | 0.1.x | 多问题卡 | 一卡多题、单选/多选混用、每题自由补充（下拉+输入，与选项互斥）、混合场景覆盖、一次提交 | 并入 0.2.0（不发 0.1.1） |
-| 0.2.0 | 完整远程控制 | 手机发起任务、手机看进度、手机停止 | 进行中（A/B/D 完成，C 未开始） |
+| 0.2.0 | 完整远程控制 | 手机发起任务、手机看进度、手机停止 | 进行中（A/B/D 已合并，C 未开始） |
 | 0.3.0 | 分发 | wheel/sdist、干净环境安装、可选包索引、发布流程 | 未开始 |
 | 0.4.0 | 多 IM | ChannelAdapter；企业微信/Slack/Telegram | 按需 |
 | 0.5.0 | 多 agent | AgentAdapter；Codex/Antigravity/DSH 等 | 按需 |
@@ -161,7 +161,7 @@
    - `/sessions` 可见；非白名单/未配置群被拒绝
    - 单测 + 真实飞书 E2E
 
-### Phase B · 手机看进度（已完成 2026-12-15，待合并）
+### Phase B · 手机看进度（已完成并合并，PR #7）
 
 1. 配置（均可选）：
    - `progress_mode = auto | milestones | interval | off`（默认 `auto`）
