@@ -4,15 +4,15 @@
 
 ## 当前阶段
 
-**0.1.0 已发布到 main**（2026-12-14，PR #1 合并，CI green）。**0.2.0 Phase D 多问题卡已完成**（2026-12-15，单卡多问题、单选/多选混用、每题自由补充与选项互斥、表单下拉+输入一次提交）。**0.2.0 Phase A 已完成并合并（2026-12-15，PR #6，CI green）**：`im.message.receive_v1` kill-gate 通过，群 @机器人 支持 `/run`、`/sessions`、`/help`；`/stop` 留到 Phase C。计划见 `docs/plans/2026-12-15-0.2.0-phase-a-plan.md`，记录见 `docs/record/2026-12-15-phase-a-*.md`。
+**0.2.0 已发布**（2026-12-15；0.1.0 于 2026-12-14 发布）。**0.2.0 Phase D 多问题卡已完成**（2026-12-15，单卡多问题、单选/多选混用、每题自由补充与选项互斥、表单下拉+输入一次提交）。**0.2.0 Phase A 已完成并合并（2026-12-15，PR #6，CI green）**：`im.message.receive_v1` kill-gate 通过，群 @机器人 支持 `/run`、`/sessions`、`/help`；`/stop` 留到 Phase C。计划见 `docs/plans/2026-12-15-0.2.0-phase-a-plan.md`，记录见 `docs/record/2026-12-15-phase-a-*.md`。
 
 **0.2.0 Phase B 已完成并合并（2026-12-15，PR #7，CI green）**：自适应进度卡（默认 `auto`：本机空闲门控 + 退避；`milestones` / `interval` / `off`），`/progress` 偏好持久化。计划见 `docs/plans/2026-12-15-0.2.0-phase-b-plan.md`，记录见 `docs/record/2026-12-15-phase-b-e2e.md`。
 
 **0.2.0 Phase C 已完成并合并（2026-12-15，PR #8，CI green）**：`/stop <短 id>`、启动/进度卡「停止」按钮、控制面 `POST /stop`、CLI `stop-session`；停止后会话 `stopped`、open pending 卡片收尾。135 tests，E2E PASS。计划见 `docs/plans/2026-12-15-0.2.0-phase-c-plan.md`，记录见 `docs/record/2026-12-15-phase-c-e2e.md`。
 
-**UI 视觉重构已完成（2026-12-15，分支待合并）**：卡片迁移到飞书 **Card 2.0**（原生 header 副标题、`column_set` 字段网格、整宽按钮、原生表单）；表单提交按 card message_id 反查 pending；修复 `ask_user` 子 schema 缺少 `allow_free_text`；REST 发送加一次重试。138 tests，真实点选 E2E PASS。记录见 `docs/record/2026-12-15-card-v2-ui.md`。
+**UI 视觉重构已完成并合并（2026-12-15，PR #9）**：卡片迁移到飞书 **Card 2.0**（原生 header 副标题、`column_set` 字段网格、整宽按钮、原生表单）；表单提交按 card message_id 反查 pending；修复 `ask_user` 子 schema 缺少 `allow_free_text`；REST 发送加一次重试。138 tests，真实点选 E2E PASS。记录见 `docs/record/2026-12-15-card-v2-ui.md`。
 
-**下一步：UI 分支评审 + PR 合并，然后 0.2.0 发版（bump、CHANGELOG、tag）**。详见 `docs/PLAND.md` 4.1。
+**0.2.0 发版中（2026-12-15，`release/0.2.0`）**：bump 0.1.0 → 0.2.0，CHANGELOG 归档；合并后打 tag `v0.2.0`。**下一步：0.3.0 分发包**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
 

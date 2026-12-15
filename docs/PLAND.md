@@ -4,8 +4,8 @@
 > 每次阶段推进、发版、重要决策或 PR 合并后必须更新本文件（约束见 CLAUDE.md）。
 
 最后更新：2026-12-15
-当前版本：0.1.0（多问题卡 + 0.2.0 Phase A/B/C 在 Unreleased）
-当前分支：`feat/card-ui-polish`（Card 2.0 视觉重构，待合并）
+当前版本：0.2.0（多问题卡、远程控制、Card 2.0）
+当前分支：`release/0.2.0`（发版提交，待合并/打 tag）
 
 ---
 
@@ -69,21 +69,21 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | 0.1.0（Unreleased: 多问题卡 + Phase A/B/C） |
-| 分支 / HEAD | `feat/card-ui-polish`（基于 `main` @ `7db02dc`） |
+| 当前版本 | 0.2.0（发版中） |
+| 分支 / HEAD | `release/0.2.0`（基于 `main` @ `b5e17f0`） |
 | 远程 | 分支未推送 |
-| CI | 分支未跑；本地 138 tests 全绿 |
+| CI | 发版分支待跑；本地 138 tests 全绿 |
 | 本地测试 | 138 passed |
-| 工作区 | Card 2.0 代码/文档更新，待提交 |
-| 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C） |
+| 工作区 | 版本号/CHANGELOG/文档更新，待提交 |
+| 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C）、#9（Card 2.0） |
 | 运行形态 | `bridge serve` 常驻 + 手机飞书卡片（Card 2.0）+ 群 @机器人 命令 + 自适应进度 + 单会话停止 |
-| 当前阶段 | 0.2.0 功能全部完成并合并；Card 2.0 视觉重构完成待合并；下一步 0.2.0 发版 |
+| 当前阶段 | 0.2.0 功能全部完成并合并；发版提交中（bump 0.1.0 → 0.2.0） |
 
 ### 4.1 恢复上下文（重置会话后从这里开始）
 
-- Card 2.0 视觉重构已完成并真实交互验证通过；当前在 `feat/card-ui-polish`，待提交/评审/合并。
+- Card 2.0 已合并（PR #9）；0.2.0 发版提交在 `release/0.2.0`，待 PR 合并后打 tag `v0.2.0`。
 - 测试基线：`pytest -q` → 138 passed。
-- **下一步**：UI 分支评审 + PR + CI green 后合并；然后 0.2.0 发版（bump 0.1.0 → 0.2.0、CHANGELOG、tag）。
+- **下一步**：合并发版 PR → `git tag v0.2.0` 并推送 → 开始 0.3.0（分发包）。
 - 关键记录：`docs/record/2026-12-15-card-v2-ui.md`（探针、表单 message_id 反查、`allow_free_text` schema 修复、发送重试）。
 - Phase B 关键文件：`bridge/progress.py`（自适应与偏好）、`bridge/activity.py`（本机空闲）、`bridge/claude_host.py`（进度钩子）、`bridge/message_handler.py`（`/progress`）、`docs/plans/2026-12-15-0.2.0-phase-b-plan.md`。
 - 进度卡行为：E2E 记录 `docs/record/2026-12-15-phase-b-e2e.md`；首个里程碑立即发送，之后 milestones 模式 10s 防抖。
@@ -120,6 +120,7 @@
 | 2026-12-15 | Phase B E2E | 自适应进度：启动/里程碑/完成、偏好持久化、off/reset | PASS | `2026-12-15-phase-b-e2e.md` |
 | 2026-12-15 | Phase C E2E | `/stop` 中途停止、停止按钮、pending 收尾、回归 | PASS | `2026-12-15-phase-c-e2e.md` |
 | 2026-12-15 | Card 2.0 视觉重构 | 原生布局、整宽按钮、表单 message_id 反查、真实点选 | PASS | `2026-12-15-card-v2-ui.md` |
+| 2026-12-15 | 0.2.0 发版 | bump 0.1.0 → 0.2.0、CHANGELOG、tag | 进行中 | 本次提交 |
 
 ---
 
@@ -129,7 +130,7 @@
 |---|---|---|---|
 | 0.1.0 | 可用的远程 HITL | 权限/问题/计划、多会话、双群、自启、本地进度、CI | ✅ 已发布 |
 | 0.1.x | 多问题卡 | 一卡多题、单选/多选混用、每题自由补充（下拉+输入，与选项互斥）、混合场景覆盖、一次提交 | 并入 0.2.0（不发 0.1.1） |
-| 0.2.0 | 完整远程控制 | 手机发起任务、手机看进度、手机停止 | A/B/C/D 完成并合并，待发版 |
+| 0.2.0 | 完整远程控制 | 手机发起任务、手机看进度、手机停止、Card 2.0 | ✅ 已发布 |
 | 0.3.0 | 分发 | wheel/sdist、干净环境安装、可选包索引、发布流程 | 未开始 |
 | 0.4.0 | 多 IM | ChannelAdapter；企业微信/Slack/Telegram | 按需 |
 | 0.5.0 | 多 agent | AgentAdapter；Codex/Antigravity/DSH 等 | 按需 |
