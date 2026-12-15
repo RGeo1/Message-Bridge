@@ -274,6 +274,14 @@ def _card_for(pending):
     return _done_card_for(pending)
 
 
+def _form_choice_for(kind: str) -> str:
+    if kind == "text":
+        return "submit_text"
+    if kind in {"single_text", "multi_text", "multi_question"}:
+        return "submit"
+    return ""
+
+
 def make_action_handler(
     config: Config,
     broker: PendingBroker,
@@ -334,6 +342,11 @@ def make_action_handler(
 
         pending_id = str(value.get("pending_id") or "")
         choice = str(value.get("choice") or "")
+        if (not pending_id or not choice) and action_payload.get("form_value"):
+            found = store.find_open_by_message(message_id)
+            if found is not None:
+                pending_id = found.id
+                choice = _form_choice_for(found.kind)
         if not pending_id or not choice:
             return {
                 "ok": False,

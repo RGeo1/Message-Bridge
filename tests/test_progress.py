@@ -216,10 +216,9 @@ def test_start_and_progress_cards_carry_stop_button(tmp_path: Path):
 
     def values(card):
         return [
-            button["value"]
-            for element in card["elements"]
-            if element.get("tag") == "action"
-            for button in element["actions"]
+            element["value"]
+            for element in card["body"]["elements"]
+            if element.get("tag") == "button" and isinstance(element.get("value"), dict)
         ]
 
     assert {"action": "stop_session", "session_id": "abcd1234"} in values(

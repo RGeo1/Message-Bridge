@@ -147,3 +147,15 @@ def test_broker_timeout_marks_expired(tmp_path: Path):
         assert store.get(pending.id).status == "expired"
 
     asyncio.run(scenario())
+
+
+def test_pending_lookup_by_message_id(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create("text", "s1", "c1", {}, ttl_s=60)
+    store.set_message(pending.id, "om_1")
+
+    assert store.find_open_by_message("om_1").id == pending.id
+    assert store.find_open_by_message("om_missing") is None
+
+    store.finish(pending.id)
+    assert store.find_open_by_message("om_1") is None

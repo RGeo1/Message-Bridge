@@ -10,7 +10,9 @@
 
 **0.2.0 Phase C 已完成并合并（2026-12-15，PR #8，CI green）**：`/stop <短 id>`、启动/进度卡「停止」按钮、控制面 `POST /stop`、CLI `stop-session`；停止后会话 `stopped`、open pending 卡片收尾。135 tests，E2E PASS。计划见 `docs/plans/2026-12-15-0.2.0-phase-c-plan.md`，记录见 `docs/record/2026-12-15-phase-c-e2e.md`。
 
-**下一步（用户指定）：UI/交互打磨**——卡片排版、配色、按钮层级、文案；先做设计评审与改动计划。之后 0.2.0 发版（bump、CHANGELOG、tag）。详见 `docs/PLAND.md` 4.1。
+**UI 视觉重构已完成（2026-12-15，分支待合并）**：卡片迁移到飞书 **Card 2.0**（原生 header 副标题、`column_set` 字段网格、整宽按钮、原生表单）；表单提交按 card message_id 反查 pending；修复 `ask_user` 子 schema 缺少 `allow_free_text`；REST 发送加一次重试。138 tests，真实点选 E2E PASS。记录见 `docs/record/2026-12-15-card-v2-ui.md`。
+
+**下一步：UI 分支评审 + PR 合并，然后 0.2.0 发版（bump、CHANGELOG、tag）**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
 

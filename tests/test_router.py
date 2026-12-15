@@ -10,12 +10,35 @@ from bridge.router import (
 )
 
 
+def _walk(elements):
+    for element in elements or []:
+        yield element
+        if element.get("tag") == "form":
+            yield from _walk(element.get("elements"))
+        for column in element.get("columns") or []:
+            yield from _walk(column.get("elements"))
+
+
 def _values(card):
-    values = []
-    for element in card["elements"]:
-        if element.get("tag") == "action":
-            values.extend(button["value"] for button in element["actions"])
-    return values
+    return [
+        element["value"]
+        for element in _walk(card["body"]["elements"])
+        if element.get("tag") == "button" and isinstance(element.get("value"), dict)
+    ]
+
+
+def _card_text(card):
+    parts = []
+    for element in _walk(card["body"]["elements"]):
+        if element.get("tag") == "markdown":
+            parts.append(str(element.get("content") or ""))
+        for field in element.get("fields") or []:
+            parts.append(str((field.get("text") or {}).get("content") or ""))
+        if element.get("tag") == "button":
+            parts.append(str((element.get("text") or {}).get("content") or ""))
+        if element.get("tag") in {"input", "select_static", "multi_select_static"}:
+            parts.append(str((element.get("placeholder") or {}).get("content") or ""))
+    return "\n".join(part for part in parts if part)
 
 
 def test_permission_card_has_allow_and_deny():
@@ -43,8 +66,9 @@ def test_multi_card_marks_selected_and_has_submit():
     assert {"pending_id": "pid4", "choice": "toggle:0"} in values
     assert {"pending_id": "pid4", "choice": "toggle:1"} in values
     assert {"pending_id": "pid4", "choice": "submit"} in values
-    body = card["elements"][0]["content"]
-    assert "○ A" in body and "✓ B" in body
+    body = _card_text(card)
+    assert "已选 **1** 项" in body
+    assert "✓ B" in body
 
 
 def test_multi_question_card_has_per_question_choices():
@@ -85,7 +109,7 @@ def test_multi_question_card_with_free_text_has_form_inputs():
             },
         ],
     )
-    forms = [element for element in card["elements"] if element.get("tag") == "form"]
+    forms = [element for element in card["body"]["elements"] if element.get("tag") == "form"]
     assert forms
     inputs = [item for item in forms[0]["elements"] if item.get("tag") == "input"]
     assert [item["name"] for item in inputs] == ["answer_0", "answer_1"]
@@ -95,7 +119,7 @@ def test_multi_question_card_with_free_text_has_form_inputs():
 
 def test_text_card_has_input_and_submit():
     card = text_card("demo", "pid5", "输入修改意见")
-    forms = [element for element in card["elements"] if element.get("tag") == "form"]
+    forms = [element for element in card["body"]["elements"] if element.get("tag") == "form"]
     assert forms
     inputs = [item for item in forms[0]["elements"] if item.get("tag") == "input"]
     assert inputs and inputs[0]["name"] == "answer"
@@ -137,18 +161,20 @@ def test_progress_card_styles():
     compact = progress_card(
         "demo", "demo · abcd", "运行中", 65, ["Read: a.py"], 3, style="compact"
     )
-    body = compact["elements"][0]["content"]
-    assert compact["header"]["title"]["content"] == "进度 · demo"
+    body = _card_text(compact)
+    assert compact["header"]["title"]["content"] == "进度"
+    assert compact["header"]["subtitle"]["content"] == "demo · abcd"
     assert "运行中" in body
     assert "1m05s" in body
     assert "最近" in body
-    assert "工具调用" not in body
+    assert "最近动作" not in body
 
     detailed = progress_card(
         "demo", "demo · abcd", "运行中", 65, ["Read: a.py", "Edit: b.py"], 3,
         style="detailed",
     )
-    body = detailed["elements"][0]["content"]
-    assert "工具调用**: 3 次" in body
+    body = _card_text(detailed)
+    assert "工具调用" in body
+    assert "3 次" in body
     assert "最近动作" in body
     assert "Edit: b.py" in body
