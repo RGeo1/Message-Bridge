@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：0.1.0 已发布到 main（2026-12-14）；多问题卡与 0.2.0 Phase A/B/C 已完成（Phase A/B 已合并，Phase C 分支待合并）：`/run`、自适应进度、`/stop` 与卡片停止按钮。135 tests，E2E PASS。总计划见 `docs/PLAND.md`。
+**状态**：0.1.0 已发布到 main（2026-12-14）；多问题卡与 0.2.0 Phase A/B/C/D 已全部合并：`/run`、自适应进度、`/stop` 与卡片停止按钮；135 tests，E2E PASS。下一步：UI/交互打磨，然后 0.2.0 发版。总计划见 `docs/PLAND.md`。
 
 ## 目标
 

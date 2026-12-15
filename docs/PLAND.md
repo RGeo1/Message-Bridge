@@ -5,7 +5,7 @@
 
 最后更新：2026-12-15
 当前版本：0.1.0（多问题卡 + 0.2.0 Phase A/B/C 在 Unreleased）
-当前分支：`feat/phase-c-stop`（Phase C，待合并）
+当前分支：`main` @ `c3c1ec6`
 
 ---
 
@@ -70,20 +70,21 @@
 | 项 | 值 |
 |---|---|
 | 当前版本 | 0.1.0（Unreleased: 多问题卡 + Phase A/B/C） |
-| 分支 / HEAD | `feat/phase-c-stop`（基于 `main` @ `54f7963`） |
-| 远程 | 分支未推送 |
-| CI | 分支未跑；本地 135 tests 全绿 |
+| 分支 / HEAD | `main` @ `c3c1ec6` |
+| 远程 | `origin/main` 同步（PR #8 已合并） |
+| CI | green（PR #8：pytest 135 tests，38s） |
 | 本地测试 | 135 passed |
-| 工作区 | Phase C 代码/文档更新，待提交 |
-| 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B） |
+| 工作区 | 同步状态文档更新，待提交 |
+| 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C） |
 | 运行形态 | `bridge serve` 常驻 + 手机飞书卡片 + 群 @机器人 命令 + 自适应进度 + 单会话停止 |
-| 当前阶段 | 0.2.0 远程控制：Phase A/B/D 已合并，Phase C 完成待合并；0.2.0 待发版 |
+| 当前阶段 | 0.2.0 远程控制：A/B/C/D 全部完成并合并；待发版；下一步 UI/交互打磨 |
 
 ### 4.1 恢复上下文（重置会话后从这里开始）
 
-- Phase C 已完成并真实 E2E 通过；当前在 `feat/phase-c-stop`，待提交/评审/合并。
+- Phase C 已完成并真实 E2E 通过，PR #8 已合并；0.2.0 的 A/B/C/D 全部完成。
 - 测试基线：`pytest -q` → 135 passed。
-- **下一步**：Phase C 分支评审 + PR + CI green 后合并；然后做 0.2.0 发版（bump 0.1.0 → 0.2.0、CHANGELOG、tag）。
+- **下一步（用户指定）**：UI/交互打磨——卡片排版、配色、按钮层级、文案；先做设计评审与改动计划。
+- 之后：0.2.0 发版（bump 0.1.0 → 0.2.0、CHANGELOG、tag）。
 - Phase B 关键文件：`bridge/progress.py`（自适应与偏好）、`bridge/activity.py`（本机空闲）、`bridge/claude_host.py`（进度钩子）、`bridge/message_handler.py`（`/progress`）、`docs/plans/2026-12-15-0.2.0-phase-b-plan.md`。
 - 进度卡行为：E2E 记录 `docs/record/2026-12-15-phase-b-e2e.md`；首个里程碑立即发送，之后 milestones 模式 10s 防抖。
 
@@ -127,7 +128,7 @@
 |---|---|---|---|
 | 0.1.0 | 可用的远程 HITL | 权限/问题/计划、多会话、双群、自启、本地进度、CI | ✅ 已发布 |
 | 0.1.x | 多问题卡 | 一卡多题、单选/多选混用、每题自由补充（下拉+输入，与选项互斥）、混合场景覆盖、一次提交 | 并入 0.2.0（不发 0.1.1） |
-| 0.2.0 | 完整远程控制 | 手机发起任务、手机看进度、手机停止 | A/B/C/D 完成，待发版 |
+| 0.2.0 | 完整远程控制 | 手机发起任务、手机看进度、手机停止 | A/B/C/D 完成并合并，待发版 |
 | 0.3.0 | 分发 | wheel/sdist、干净环境安装、可选包索引、发布流程 | 未开始 |
 | 0.4.0 | 多 IM | ChannelAdapter；企业微信/Slack/Telegram | 按需 |
 | 0.5.0 | 多 agent | AgentAdapter；Codex/Antigravity/DSH 等 | 按需 |
@@ -178,7 +179,7 @@
    `/progress reset` 回到 config 默认。
 7. 验收：真实 E2E PASS（`2026-12-15-phase-b-e2e.md`）；120 tests。
 
-### Phase C · 手机停止（已完成 2026-12-15，待合并）
+### Phase C · 手机停止（已完成并合并，PR #8）
 
 1. `SessionManager.stop(session_id)`：完整 id 或唯一前缀；取消 asyncio 任务并标记 `stopped`；幂等。
 2. 启动卡/进度卡「停止」按钮；`/stop <短 id>`；控制面 `POST /stop`；CLI `stop-session`。
@@ -317,6 +318,7 @@
 | 2026-12-15 | `/stop` 留到 Phase C，Phase A 只做 `/run`、`/sessions`、`/help` | Phase A 计划 |
 | 2026-12-15 | 进度不按固定频率：默认 auto，本机空闲门控 + 退避 + `/progress` 偏好记忆 | `2026-12-15-phase-b-e2e.md` |
 | 2026-12-15 | 停止为立即取消任务，不做优雅 interrupt；pending 卡片更新为已停止 | `2026-12-15-phase-c-e2e.md` |
+| 2026-12-15 | 用户反馈卡片交互与视觉需要打磨；优先于 0.2.0 发版 | 用户反馈 |
 | 2026-12-15 | 多问题卡并入 0.2.0，不单独发 0.1.1 | 本次规划 |
 
 ---
