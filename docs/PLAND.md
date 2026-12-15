@@ -1,94 +1,332 @@
 # Feishu Dev Bridge — 总执行计划与阶段记录
 
-> 本文件是项目的**唯一总计划**：当前阶段、已完成里程碑、后续路线和关键结果都记录在这里。
-> 每次阶段推进、发版、重要决策或 PR 合并后必须更新本文件（见 CLAUDE.md 约束）。
+> 本文件是项目的**唯一总计划**：初始方案、已完成阶段、当前状态、后续版本路线、决策、风险和维护规则都记录在这里。
+> 每次阶段推进、发版、重要决策或 PR 合并后必须更新本文件（约束见 CLAUDE.md）。
 
 最后更新：2026-12-15
+当前版本：0.1.0（多问题卡在 Unreleased）
+当前分支：`main` @ `696b68e`
 
-## 1. 项目目标
+---
+
+## 1. 项目愿景
 
 把 Claude Code 的待决输入（权限、问题、计划审阅）接到飞书卡片上，让人不在电脑前也能用手机推进开发；bridge 不可用时退化为普通交互式开发。
 
-## 2. 当前状态
+**核心场景**：电脑上的 Claude Code 在跑项目 → 卡在权限/问题/计划 → 手机飞书收到卡片 → 点选 → Claude 继续跑。
+
+**不追求**：云端托管开发、把代码发到飞书、替代 IDE、团队协作平台。
+
+---
+
+## 2. 范围与非目标
+
+### 范围内（当前与规划）
+
+- 飞书自建应用机器人 + 交互卡片
+- Claude Code 权限 / 问题 / 计划审阅
+- 多会话、多项目、每项目一群
+- 手机发起任务、查看进度、停止任务（0.2.0）
+- 本地安装与可分发 wheel（0.3.0）
+- 其他 IM / 其他 coding agent 适配（0.4.0 / 0.5.0，按需）
+
+### 非目标
+
+- 个人微信机器人（无官方 API，不做）
+- 把代码正文、diff、密钥发到飞书
+- 在飞书里完整编辑代码
+- 多租户/企业级权限系统（个人工具优先）
+
+---
+
+## 3. 初始方案与路线演进
+
+### 3.1 三条候选路线（2026-12-12）
+
+| 路线 | 内容 | 结论 |
+|---|---|---|
+| A | Claude 官方 Remote Control / `--bg` + 手机 SSH | 兜底，不采用 |
+| B | 飞书单向通知 + 人回来处理 | KILL 后降级方案 |
+| C | 飞书自建应用 + 交互卡片 + 本地桥接 | **选定** |
+
+### 3.2 C 的分段
+
+- **C0**：验证飞书自建应用能否发卡片、长连接能否收回调、回调是否含操作人 `open_id`。
+- **C1**：hooks 推状态 + `claude --resume <id> -p "<answer>"` 续跑。
+- **C2**：headless + stream-json + 权限回调，bridge 直接宿主 Claude 会话。
+
+### 3.3 关键转折
+
+1. **C0 通过（2026-12-13）**：长连接、卡片、`open_id` 可用。
+2. **C1 失败（2026-12-13）**：`--resume` 不能接管运行中的会话；`stop` 后 resume 丢失待决 tool call。C1 废弃。
+3. **C2 采用（2026-12-13）**：`claude-agent-sdk` 宿主会话；`can_use_tool` 处理权限；自定义 MCP `ask_user` 处理问题；`ExitPlanMode` 处理计划。
+4. **每项目一群（2026-12-13）**：多项目靠 `chat_id` 路由。
+5. **多问题卡（2026-12-15）**：一次 `ask_user` 多题、一次提交。
+
+---
+
+## 4. 当前状态快照
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | 0.1.0（多问题卡在 Unreleased） |
-| 分支 | `main` |
-| HEAD | `ed75052` Merge pull request #2 |
-| CI | green（pytest 55 tests，PR 45s / main 41s） |
+| 当前版本 | 0.1.0（Unreleased: 多问题卡） |
+| 分支 / HEAD | `main` @ `696b68e` |
+| 远程 | `origin/main` 同步 |
+| CI | green（GitHub Actions：pytest 55 tests，约 40s） |
 | 本地测试 | 55 passed |
 | 工作区 | clean |
-| 运行形态 | `bridge serve` 常驻；手机飞书卡片交互 |
-| 当前阶段 | 0.2.0 远程控制补全：Phase D 多问题卡已完成；Phase A/B/C 未开始 |
+| 已合并 PR | #1（0.1.0）、#2（多问题卡） |
+| 运行形态 | `bridge serve` 常驻 + 手机飞书卡片 |
+| 当前阶段 | 0.2.0 远程控制：Phase D 完成；Phase A/B/C 未开始 |
 
-## 3. 阶段记录
+---
 
-| 日期 | 阶段 | 结果 | 记录 |
+## 5. 已完成阶段（详细）
+
+| 日期 | 阶段 | 目标 | 结果 | 证据 |
+|---|---|---|---|---|
+| 2026-12-12 | 设计 | 选路线、拆 C0/C1/C2 | 选定 C | `docs/designs/feishu-dev-bridge.md` |
+| 2026-12-13 | C0 | 发卡、长连接回调、`open_id` | PASS | `docs/record/2026-12-13-c0.md` |
+| 2026-12-13 | C1 kill-gate | `--resume` 能否接管阻塞会话 | FAIL，C1 废弃 | `docs/record/2026-12-13-c1-killgate.md` |
+| 2026-12-13 | C2 kill-gate | SDK 宿主、权限、问题、stream-json | PASS | `docs/record/2026-12-13-c2-killgate.md` |
+| 2026-12-13 | C2 MVP | 问题卡/权限卡点选回填 | PASS | `docs/record/2026-12-13-c2-e2e.md` |
+| 2026-12-13 | 代码评审 + QA | 发现并修复关键问题 | PASS | `2026-12-13-code-review.md`、`2026-12-13-qa.md` |
+| 2026-12-14 | KILL 线 | 10 次连续卡片往返 <15s | PASS：10/10，avg 4.01s | `2026-12-14-kill-line-10x.md` |
+| 2026-12-14 | 计划审阅 | 批准/拒绝/修订 | PASS | `2026-12-14-plan-review.md` |
+| 2026-12-14 | 多会话 | 一个 bridge 托管多个会话 | PASS | `2026-12-14-multi-session.md` |
+| 2026-12-14 | 每项目一群 | 双群路由 | PASS | `2026-12-14-two-groups.md` |
+| 2026-12-14 | 白名单/超时/双击/重启 | 安全与可靠性 | PASS | 记录与单测 |
+| 2026-12-14 | 本地安装 | editable + `feishu-bridge` | PASS | `2026-12-14-install.md` |
+| 2026-12-14 | 开机自启 | `autostart on/off/status` | PASS，默认关闭 | `2026-12-14-autostart.md` |
+| 2026-12-14 | 本地进度 | `events` / `watch` | PASS | `2026-12-14-local-view.md` |
+| 2026-12-14 | 全量回归 | 5 种 ask_user + 权限 + 计划 | PASS | `2026-12-14-full-regression.md` |
+| 2026-12-14 | 0.1.0 发布 | PR #1 合并；CI 建立 | 完成 | PR #1、`CHANGELOG.md` |
+| 2026-12-15 | 多问题卡 | 一卡多题、单选/多选、一次提交 | PASS | `2026-12-15-multi-question.md`、PR #2 |
+
+---
+
+## 6. 版本规划总览
+
+| 版本 | 主题 | 内容 | 状态 |
 |---|---|---|---|
-| 2026-12-12 | 设计（office-hours） | 选定飞书自建应用 + 长连接 + 卡片；分 C0/C1/C2 | `docs/designs/feishu-dev-bridge.md` |
-| 2026-12-13 | C0 可行性 | PASS：发卡、长连接回调、`open_id` 白名单 | `docs/record/2026-12-13-c0.md` |
-| 2026-12-13 | C1 kill-gate | FAIL：`--resume` 不能接管运行中会话；C1 废弃 | `docs/record/2026-12-13-c1-killgate.md` |
-| 2026-12-13 | C2 kill-gate | PASS：SDK 宿主 + `can_use_tool` + `ask_user` + stream-json | `docs/record/2026-12-13-c2-killgate.md` |
-| 2026-12-13 | C2 最小闭环 | PASS：问题卡/权限卡点选回填、卡片更新 | `docs/record/2026-12-13-c2-e2e.md` |
-| 2026-12-14 | KILL 线 10 连测 | PASS：10/10 <15s，avg 4.01s | `docs/record/2026-12-14-kill-line-10x.md` |
-| 2026-12-14 | 计划审阅 | PASS：批准→继续；拒绝→修订→批准 | `docs/record/2026-12-14-plan-review.md` |
-| 2026-12-14 | 多会话 + 双群 | PASS：每项目一群，会话互不串线 | `docs/record/2026-12-14-multi-session.md`、`2026-12-14-two-groups.md` |
-| 2026-12-14 | 安装/自启/本地视图 | PASS：editable 安装、autostart on/off、events/watch | `2026-12-14-install.md`、`2026-12-14-autostart.md`、`2026-12-14-local-view.md` |
-| 2026-12-14 | 全量回归 | PASS：5 种 ask_user 模式 + 权限 + 计划链路 | `docs/record/2026-12-14-full-regression.md` |
-| 2026-12-14 | 0.1.0 发布 | PR #1 合并到 main；CI 建立 | `CHANGELOG.md`、PR #1 |
-| 2026-12-15 | 多问题卡 | PASS：一卡多题、单选/多选混用、一次提交；PR #2 合并 | `docs/record/2026-12-15-multi-question.md`、`docs/plans/2026-12-15-multi-question-plan.md` |
+| 0.1.0 | 可用的远程 HITL | 权限/问题/计划、多会话、双群、自启、本地进度、CI | ✅ 已发布 |
+| 0.1.x | 多问题卡 | 一卡多题、单选/多选混用、一次提交 | ✅ 已在 main（Unreleased） |
+| 0.2.0 | 完整远程控制 | 手机发起任务、手机看进度、手机停止 | 进行中（D 完成，A/B/C 未开始） |
+| 0.3.0 | 分发 | wheel/sdist、干净环境安装、可选包索引、发布流程 | 未开始 |
+| 0.4.0 | 多 IM | ChannelAdapter；企业微信/Slack/Telegram | 按需 |
+| 0.5.0 | 多 agent | AgentAdapter；Codex/Antigravity/DSH 等 | 按需 |
+| 0.6.0 | 团队/增强 | 多用户、权限、队列、附件等 | 可选 |
 
-## 4. 已完成能力（0.1.0 + Unreleased）
+---
 
-- 飞书自建应用 + 长连接卡片回调 + `open_id` 白名单
-- 权限卡（允许/拒绝）
-- 问题卡：单选、多选、纯文本、单选+文本、多选+文本
-- 多问题卡：一卡多题，单选/多选混用，一次提交
-- 计划卡：批准/拒绝，拒绝触发修订
-- 多会话 `serve` + loopback 控制面（start/sessions/stop）
-- 每项目一个飞书群（项目根 → `chat_id`）
-- 超时、双击去重、断线重连、重启旧卡
-- KILL 线 10/10 <15s
-- 本地进度 `events` / `watch`
-- 可选 Windows 开机自启（默认关闭）
-- `feishu-bridge` CLI（editable 安装）
-- GitHub Actions pytest
+## 7. 0.2.0 — 完整远程控制（详细）
 
-## 5. 后续路线
+### Phase A · 手机发起任务
 
-### 0.2.0 — 远程控制补全
+**目标**：在项目群 @机器人 发命令即可开新会话。
 
-| Phase | 内容 | 状态 |
+1. **飞书侧 kill-gate（先验证，不写业务代码）**
+   - 订阅事件 `im.message.receive_v1`
+   - 权限：群聊 @机器人 消息读取（如 `im:message.group_at_msg:readonly`，以控制台实际项为准）
+   - 发布版本，验证长连接能收到 @消息，含 `chat_id`、发送人 `open_id`、消息文本、`message_id`
+   - 失败则停止该路线，评估替代
+2. **消息入口**
+   - `FeishuTransport` 注册消息事件处理，忽略机器人自己/非 @ 消息
+   - 发送人 `open_id` 白名单；`message_id` 去重
+   - 按 `chat_id` 反查项目根（`project root → chat_id` 的反向映射）
+3. **命令**
+   - `/run <任务>`：`SessionManager.submit`，回「已提交」卡
+   - `/sessions`：列出当前会话
+   - `/stop <短 id>`：停止（依赖 Phase C）
+   - `/help`：命令说明
+4. **错误与边界**
+   - 未配置的项目群、空任务、超长任务、非白名单、重复消息
+5. **验收**
+   - 手机 @机器人 `/run 实现 X` → 新会话启动 → 手机收到已提交卡
+   - `/sessions` 可见；非白名单/未配置群被拒绝
+   - 单测 + 真实飞书 E2E
+
+### Phase B · 手机看进度
+
+1. 配置：`progress_mode = off | milestones | interval`，`progress_interval_s`（默认 30）
+2. 会话开始发「已启动」卡
+3. 运行中按节流发「进度」卡：阶段、最近动作、工具名/文件名摘要，不含代码
+4. 结束发「完成/出错」卡（已有）
+5. 验收：手机能看到启动/进度/完成三类；关掉配置后不打扰
+
+### Phase C · 手机停止
+
+1. `SessionManager.stop(session_id)`：取消任务、更新状态
+2. 状态卡加「停止」按钮；`/stop <id>`
+3. 停止后发「已停止」卡；bridge 重启不影响
+4. 验收：手机停止后会话不再推进
+
+### Phase D · 多问题卡（已完成）
+
+- 一卡最多 5 题、每题最多 5 选项
+- 单选/多选混用；全部答完一次提交
+- 见 `2026-12-15-multi-question.md`
+
+---
+
+## 8. 0.3.0 — 分发与打包（详细）
+
+### 目标
+
+从“仓库 + editable 安装”升级为可分发、可版本化安装。
+
+### 工作项
+
+1. **构建**
+   - `uv build` 生成 wheel + sdist
+   - 校验 `[project]`、`[project.scripts]`、`pyproject` 版本
+2. **干净环境验证**
+   - 新建临时 venv，安装 wheel（不依赖仓库源码）
+   - 运行 `feishu-bridge --help`、`status`、`autostart status`
+   - 至少验证 Windows；条件允许再验证 Linux
+3. **版本与发布**
+   - 版本 bump（如 0.2.0 → 0.3.0），CHANGELOG 对应条目
+   - 打 tag、GitHub Release 附件（wheel/sdist）
+   - 可选：发布到 PyPI 或私有源（需要凭证，单独决策）
+4. **安装入口**
+   - 文档：`pip install feishu_bridge-0.3.0-py3-none-any.whl`
+   - 检查 `autostart` 在安装形态下仍指向正确的 Python/入口
+5. **验收**
+   - 新机器：安装 wheel → 配置 → `serve` → 手机卡片可用
+   - 卸载/升级不破坏状态目录
+
+### 风险
+
+- 依赖 `claude-agent-sdk`/`lark-oapi` 的版本兼容
+- Python 3.14 门槛较高；如需兼容更低版本，需单独评估
+- 发布凭证与包名占用
+
+---
+
+## 9. 0.4.0 — 多 IM 适配（详细）
+
+### 目标
+
+把“飞书传输”抽象成 `ChannelAdapter`，支持企业微信/Slack/Telegram 等。
+
+### 设计
+
+- 接口：`send_card`、`update_card`、`on_action`、`start/stop`
+- 统一卡片模型：标题、正文、选项、表单；各渠道做能力映射
+- 配置：每渠道独立凭证；项目 → 渠道/群映射
+- 现有飞书实现作为第一个 adapter，行为不变
+
+### 渠道评估
+
+| 渠道 | 可行性 | 说明 |
 |---|---|---|
-| A | 手机 @机器人 `/run <任务>` 发起新会话；需订阅 `im.message.receive_v1` 与群 @消息权限 | 未开始（下一步 kill-gate） |
-| B | 手机看进度：启动卡 + 节流进度卡 + 完成卡；配置 `progress_mode`/间隔 | 未开始 |
-| C | 手机 `/stop <id>` 中断会话 | 未开始 |
-| D | 多问题卡 | 已完成（2026-12-15） |
+| 飞书 | ✅ 已有 | 长连接 + 交互卡片 |
+| 企业微信 | ✅ 可行 | 自建应用 + 回调 + 模板卡片 |
+| Slack | ✅ 可行 | Bot + Interactive Components + Socket Mode |
+| Telegram | ✅ 可行 | Bot API + inline keyboard；webhook 或 polling |
+| 个人微信 | ❌ 不做 | 无官方 bot API，封号风险 |
 
-### 0.3.0 — 分发
+### 验收
 
-- wheel 构建与安装验证
-- 可选发布到包索引/私有源
+- 第二个渠道可完成“发问题卡 → 点击 → 回填”
+- 渠道故障不影响其他渠道
+- 各渠道单测 + 至少一个真实 E2E
 
-### 0.4.0 — 多 IM / 多 agent（按需）
+---
 
-- `ChannelAdapter`：企业微信 / Slack / Telegram
-- `AgentAdapter`：Codex / Antigravity / DSH 等（需状态事件 + 可编程续跑）
-- 个人微信无官方 bot API，不做
+## 10. 0.5.0 — 多 coding agent 适配（按需）
 
-## 6. 决策与约束
+### 前提
 
-- 传输：长连接为主；HTTP 回调 + 穿透仅退路。
-- 同一飞书应用只能有一个长连接客户端。
-- 每项目一个飞书群。
-- 发往飞书只含阶段/文件名/摘要/选项/会话标识；不含代码正文、diff、密钥。
-- bridge 只监听 loopback；操作人 `open_id` 白名单。
-- bridge 不可用时退化为普通交互式开发。
+被适配的 agent 必须同时具备：
 
-## 7. 维护规则
+1. **状态事件**：停下/需要输入时通知外部（hook、回调、事件流）
+2. **可编程续跑**：外部能把选择回填（resume、stdin JSON、API/SDK）
 
-- 每次阶段推进、发版、重要决策、PR 合并后更新本文件。
-- 阶段结果必须能指向 `docs/record/` 中的记录或 PR/commit。
-- 更新“当前状态”的 HEAD、CI、测试数、分支/工作区。
-- 新增/完成 Phase 时同步更新第 5 节路线的状态。
+缺一就只能做单向通知。
+
+### 设计
+
+- `AgentAdapter`：`session_key`、`status_event`、`resume(session_id, answer)`
+- Claude Code 为第一个 adapter；其他 agent 逐个验证
+- 候选：Codex、Antigravity、DSH 等（能力未知，需实测）
+- 不满足条件时降级为“只推通知”
+
+### 验收
+
+- 至少一个非 Claude agent 完成“问题 → 点击 → 继续”
+- 不满足条件的 agent 明确标记为“仅通知”
+
+---
+
+## 11. 长期 Backlog（可选）
+
+- 本地 Web 面板（用户已明确暂不做）
+- 每题自由文本（多问题卡内）
+- 自定义卡片主题/品牌
+- 多用户/团队权限
+- 离线队列与补偿
+- 卡片附件/截图
+- 语音输入（远期）
+
+---
+
+## 12. 决策日志
+
+| 日期 | 决策 | 记录 |
+|---|---|---|
+| 2026-12-12 | 选 Approach C（飞书自建应用 + 卡片 + 桥接） | `docs/designs/feishu-dev-bridge.md` |
+| 2026-12-13 | 传输用长连接；HTTP 穿透仅退路 | C0 记录 |
+| 2026-12-13 | C1 废弃，改 C2（SDK 宿主） | `docs/decisions/2026-12-13-c2-stream-json.md` |
+| 2026-12-13 | 每项目一个飞书群 | `docs/decisions/2026-12-13-project-per-group.md` |
+| 2026-12-13 | `AskUserQuestion` 保留，PreToolUse 重定向到 `ask_user` | C2 记录 |
+| 2026-12-14 | state 配置白名单优先于项目 `.env` | QA/记录 |
+| 2026-12-14 | 同一飞书应用只能一个长连接客户端 | C2 E2E 记录 |
+| 2026-12-14 | 多会话 `serve` + loopback 控制面 | `2026-12-14-multi-session.md` |
+| 2026-12-14 | 开机自启可选、默认关闭 | `2026-12-14-autostart.md` |
+| 2026-12-15 | 多问题卡：一卡多题、一次提交 | `2026-12-15-multi-question.md` |
+| 2026-12-15 | Web 面板暂不做 | 用户决定 |
+
+---
+
+## 13. 质量与发布流程
+
+- **测试**：pytest（当前 55）；新增行为必须加测试；CI 每次 push/PR 跑 pytest。
+- **评审**：`/review`、`/qa`；关键阶段做真实飞书 E2E。
+- **发布**：feature branch → PR → CI green → merge → 更新 PLAND/CHANGELOG → 可选 tag。
+- **安全**：`.env` 不入库；飞书只发摘要/选项；`open_id` 白名单；控制面 loopback + token。
+- **KILL 线**：卡片往返 10 次 <15s；否则降级单向通知。
+
+---
+
+## 14. 记录索引
+
+- 设计：`docs/designs/feishu-dev-bridge.md`
+- 决策：`docs/decisions/`
+- 计划：`docs/plans/`
+- 阶段记录：`docs/record/`（按日期）
+- 变更日志：`CHANGELOG.md`
+- 使用/新增项目：`README.md`
+
+---
+
+## 15. 风险
+
+| 风险 | 影响 | 缓解 |
+|---|---|---|
+| SDK 初始化偶发超时 | 会话起不来 | 重试；最小 SDK 探针排障；监控 |
+| 飞书权限/审核 | Phase A 无法接消息 | 先做 kill-gate，失败降级 |
+| 长连接只能一个客户端 | 回调被旧连接吞掉 | 文档约束 + 单实例锁 |
+| headless 工作流 | 本机无 TUI | `events/watch` 只读视图 |
+| 多 IM API 差异 | 适配成本高 | ChannelAdapter + 逐渠道验证 |
+| 其他 agent 无续跑能力 | 只能单向通知 | AgentAdapter 前置检查 |
+
+---
+
+## 16. 维护规则
+
+1. 每次阶段推进、发版、重要决策、PR 合并后更新本文件。
+2. “当前状态”必须更新 HEAD、CI、测试数、分支/工作区。
+3. 每个阶段结果必须指向 `docs/record/` 记录或 PR/commit。
+4. 完成/新增 Phase 时更新版本规划与路线状态。
+5. 新的长期决策写入决策日志，并在 `docs/decisions/` 留 ADR。
