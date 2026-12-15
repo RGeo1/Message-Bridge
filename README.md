@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：C2 最小闭环已跑通（2026-12-13），KILL 线 10 连测通过（2026-12-14，10/10 <15s），plan review 实点通过（2026-12-14）。SDK 宿主会话 + `can_use_tool` 权限卡片 + 自定义 `ask_user` 问题卡片；问题卡/权限卡/计划卡可点选并回填，卡片状态会更新。记录见 `docs/record/2026-12-13-c2-e2e.md`、`docs/record/2026-12-14-kill-line-10x.md`、`docs/record/2026-12-14-plan-review.md`；C1 的 `--resume` 机制已废弃（`docs/record/2026-12-13-c1-killgate.md`）。
+**状态**：0.1.0 已发布到 main（2026-12-14）；多问题卡、单选/多选/自由文本/下拉表单已合并（2026-12-15），CI green（72 tests）。下一步 0.2.0 Phase A：手机 @机器人 `/run` 发起任务，先做飞书 `im.message.receive_v1` 事件订阅 kill-gate。总计划见 `docs/PLAND.md`。
 
 ## 目标
 

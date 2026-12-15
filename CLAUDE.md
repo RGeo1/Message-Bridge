@@ -6,6 +6,8 @@
 
 **0.1.0 已发布到 main**（2026-12-14，PR #1 合并，CI green）。**0.2.0 Phase D 多问题卡已完成**（2026-12-15，单卡多问题、单选/多选混用、每题自由补充与选项互斥、表单下拉+输入一次提交；72 tests）。计划见 `docs/plans/2026-12-15-multi-question-plan.md`。
 
+**下一步：0.2.0 Phase A kill-gate**——飞书订阅 `im.message.receive_v1` + 群 @机器人 消息权限，验证长连接能收到 @消息；通过后再实现 `/run`。详见 `docs/PLAND.md` 4.1。
+
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
 
 **C1 kill-gate 失败（2026-12-13）**：`claude --resume` 拒绝接管仍在运行的会话（阻塞或空闲都一样），`stop` 后 resume 会丢失待决 tool call。C1 已废弃。

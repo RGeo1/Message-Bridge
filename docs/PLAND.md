@@ -5,7 +5,7 @@
 
 最后更新：2026-12-15
 当前版本：0.1.0（多问题卡在 Unreleased）
-当前分支：`main` @ `f800656`
+当前分支：`main` @ `fed9d47`
 
 ---
 
@@ -70,7 +70,7 @@
 | 项 | 值 |
 |---|---|
 | 当前版本 | 0.1.0（Unreleased: 多问题卡） |
-| 分支 / HEAD | `main` @ `f800656` |
+| 分支 / HEAD | `main` @ `fed9d47` |
 | 远程 | `origin/main` 同步 |
 | CI | green（GitHub Actions：pytest 72 tests，约 40s） |
 | 本地测试 | 72 passed |
@@ -78,6 +78,18 @@
 | 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留） |
 | 运行形态 | `bridge serve` 常驻 + 手机飞书卡片 |
 | 当前阶段 | 0.2.0 远程控制：Phase D 完成；Phase A/B/C 未开始 |
+
+### 4.1 恢复上下文（重置会话后从这里开始）
+
+- 当前没有进行中的代码任务；工作区 clean，main 与 origin 同步。
+- 测试基线：`pytest -q` → 72 passed；CI green。
+- **下一步：0.2.0 Phase A kill-gate**（不要先写业务代码）：
+  1. 飞书控制台订阅事件 `im.message.receive_v1`
+  2. 开通群聊 @机器人 消息读取权限（以控制台实际权限项为准）
+  3. 发布版本；本地验证长连接能收到 @消息，且含 `chat_id` / 发送人 `open_id` / 文本 / `message_id`
+  4. 验证通过后再实现消息 handler、`/run`、`/sessions`、`/help` 命令解析
+- 若 kill-gate 失败：按 KILL 线评估 HTTP 回调 + 穿透，或降级单向通知。
+- 关键文件：`bridge/feishu.py`（长连接）、`bridge/session_manager.py`（submit）、`bridge/control.py`（控制面）、`docs/plans/2026-12-15-multi-question-plan.md`（多问题卡设计参考）。
 
 ---
 
