@@ -9,15 +9,17 @@ import ctypes
 import json
 import os
 import sys
+import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .claude_host import ClaudeHost
 from .config import Config, load_config
 from .control import ControlServer, request as control_request
 from .feishu import FeishuTransport
 from .idempotency import EventDeduper
+from .redact import redact_text
 from .router import (
     done_card,
     multi_card,
@@ -201,6 +203,33 @@ def _done_card_for(pending):
     return done_card(project, kind_label, outcome, detail)
 
 
+def _has_free_text(pending) -> bool:
+    if pending.kind in {"single_text", "multi_text"}:
+        return True
+    if pending.kind == "multi_question":
+        return any(
+            bool(question.get("allow_free_text"))
+            for question in (pending.payload.get("questions") or [])
+        )
+    return False
+
+
+def _choice_indices(raw, options_len: int) -> list[int]:
+    """Parse form select values (string / list of strings) into option indices."""
+    if raw is None:
+        return []
+    values = raw if isinstance(raw, list) else [raw]
+    indices: list[int] = []
+    for value in values:
+        try:
+            index = int(value)
+        except (TypeError, ValueError):
+            continue
+        if 0 <= index < options_len:
+            indices.append(index)
+    return indices
+
+
 def _card_for(pending):
     """Render the current state of a pending item (open or resolved)."""
     project = str(pending.payload.get("project") or "项目")
@@ -244,7 +273,11 @@ def _card_for(pending):
 
 
 def make_action_handler(
-    config: Config, broker: PendingBroker, store: PendingStore, deduper: EventDeduper
+    config: Config,
+    broker: PendingBroker,
+    store: PendingStore,
+    deduper: EventDeduper,
+    notify: Callable[[str, str], None] | None = None,
 ):
     def handle(
         value: dict[str, Any],
@@ -255,6 +288,14 @@ def make_action_handler(
         action_payload: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         action_payload = action_payload or {}
+
+        def send_notice(text: str) -> None:
+            if notify is None:
+                return
+            try:
+                notify(chat_id, text)
+            except Exception:
+                pass
         if operator not in config.allowed_open_ids:
             return {
                 "ok": False,
@@ -271,6 +312,8 @@ def make_action_handler(
         if event_id and not deduper.check_and_add(event_id):
             existing = store.get(pending_id)
             if existing is not None:
+                if existing.status == "open" and _has_free_text(existing):
+                    return {"ok": True, "toast": {"type": "info", "content": "已处理"}}
                 return {
                     "ok": True,
                     "toast": {"type": "info", "content": "已处理"},
@@ -296,10 +339,34 @@ def make_action_handler(
                     q_index, o_index = -1, -1
                 updated = store.select_question(pending_id, q_index, o_index)
                 if updated is None:
-                    return {
+                    response = {
                         "ok": False,
                         "toast": {"type": "error", "content": "选项无效或已过期"},
-                        "update": _card_for(existing),
+                    }
+                    if not _has_free_text(existing):
+                        response["update"] = _card_for(existing)
+                    return response
+                questions = updated.payload.get("questions") or []
+                if any(question.get("allow_free_text") for question in questions):
+                    question = questions[q_index]
+                    selected = question.get("selected")
+                    options = question.get("options") or []
+                    if question.get("multi_select"):
+                        indices = list(selected or [])
+                    else:
+                        indices = [selected] if isinstance(selected, int) else []
+                    labels = [
+                        redact_text(str(options[index]), 20)[0]
+                        for index in indices
+                        if isinstance(index, int) and 0 <= index < len(options)
+                    ]
+                    content = (
+                        "已选择：" + "、".join(labels) if labels else "已取消选择"
+                    )
+                    send_notice(f"{content}（输入内容保留，请继续填写后提交）")
+                    return {
+                        "ok": True,
+                        "toast": {"type": "info", "content": content},
                     }
                 return {
                     "ok": True,
@@ -314,10 +381,16 @@ def make_action_handler(
                 texts_by_index: dict[int, str] = {}
                 selected_by_index: dict[int, list[int]] = {}
                 for q_index, question in enumerate(questions):
-                    selected = question.get("selected")
-                    if isinstance(selected, int):
-                        selected = [selected]
-                    selected = selected or []
+                    raw_choice = form_value.get(f"choice_{q_index}")
+                    if raw_choice is None:
+                        selected = question.get("selected")
+                        if isinstance(selected, int):
+                            selected = [selected]
+                        selected = selected or []
+                    else:
+                        selected = _choice_indices(
+                            raw_choice, len(question.get("options") or [])
+                        )
                     text = (
                         str(form_value.get(f"answer_{q_index}") or "").strip()
                         if question.get("allow_free_text")
@@ -332,19 +405,21 @@ def make_action_handler(
                         missing.append(q_index + 1)
                 if missing:
                     labels = ", ".join(f"Q{index}" for index in missing)
-                    return {
+                    response = {
                         "ok": False,
                         "toast": {
                             "type": "error",
                             "content": f"请回答所有问题：{labels}",
                         },
-                        "update": multi_question_card(
+                    }
+                    if not _has_free_text(existing):
+                        response["update"] = multi_question_card(
                             str(existing.payload.get("project") or "项目"),
                             pending_id,
                             questions,
                             error=f"请回答所有问题：{labels}",
-                        ),
-                    }
+                        )
+                    return response
                 answers = []
                 for q_index in range(len(questions)):
                     answers.append(
@@ -371,10 +446,28 @@ def make_action_handler(
                     index = -1
                 toggled = store.toggle(pending_id, index)
                 if toggled is None:
-                    return {
+                    response = {
                         "ok": False,
                         "toast": {"type": "error", "content": "选项无效或已过期"},
-                        "update": _card_for(existing),
+                    }
+                    if not _has_free_text(existing):
+                        response["update"] = _card_for(existing)
+                    return response
+                if existing.kind == "multi_text":
+                    selected = list(toggled.payload.get("selected") or [])
+                    options = toggled.payload.get("options") or []
+                    labels = [
+                        redact_text(str(options[index]), 20)[0]
+                        for index in selected
+                        if isinstance(index, int) and 0 <= index < len(options)
+                    ]
+                    content = (
+                        "已选择：" + "、".join(labels) if labels else "已取消选择"
+                    )
+                    send_notice(f"{content}（输入内容保留，请继续填写后提交）")
+                    return {
+                        "ok": True,
+                        "toast": {"type": "info", "content": content},
                     }
                 return {
                     "ok": True,
@@ -386,11 +479,18 @@ def make_action_handler(
                 selected = list(existing.payload.get("selected") or [])
                 if existing.kind == "multi_text":
                     form_value = action_payload.get("form_value") or {}
+                    options = list(existing.payload.get("options") or [])
+                    raw_choice = form_value.get("choice_0")
+                    if raw_choice is not None:
+                        selected = _choice_indices(raw_choice, len(options))
                     text = str(
-                        form_value.get("answer")
+                        form_value.get("answer_0")
+                        or form_value.get("answer")
                         or action_payload.get("input_value")
                         or ""
                     ).strip()
+                    if text:
+                        selected = []
                     if not selected and not text:
                         return {
                             "ok": False,
@@ -402,7 +502,7 @@ def make_action_handler(
                                 str(existing.payload.get("project") or "项目"),
                                 pending_id,
                                 str(existing.payload.get("question") or ""),
-                                list(existing.payload.get("options") or []),
+                                options,
                                 selected,
                                 error="至少选择一个或输入内容",
                             ),
@@ -440,25 +540,42 @@ def make_action_handler(
                     index = -1
                 picked = store.select_one(pending_id, index)
                 if picked is None:
-                    return {
+                    response = {
                         "ok": False,
                         "toast": {"type": "error", "content": "选项无效或已过期"},
-                        "update": _card_for(existing),
                     }
+                    if not _has_free_text(existing):
+                        response["update"] = _card_for(existing)
+                    return response
+                selected = picked.payload.get("selected")
+                options = picked.payload.get("options") or []
+                label = ""
+                if isinstance(selected, int) and 0 <= selected < len(options):
+                    label = redact_text(str(options[selected]), 20)[0]
+                content = f"已选择：{label}" if label else "已选择"
+                send_notice(f"{content}（输入内容保留，请继续填写后提交）")
                 return {
                     "ok": True,
-                    "toast": {"type": "info", "content": "已选择"},
-                    "update": _card_for(picked),
+                    "toast": {"type": "info", "content": content},
                 }
 
             if existing.kind == "single_text" and choice == "submit":
-                selected = existing.payload.get("selected")
                 form_value = action_payload.get("form_value") or {}
+                options = list(existing.payload.get("options") or [])
+                raw_choice = form_value.get("choice_0")
+                if raw_choice is None:
+                    selected = existing.payload.get("selected")
+                else:
+                    indices = _choice_indices(raw_choice, len(options))
+                    selected = indices[0] if indices else None
                 text = str(
-                    form_value.get("answer")
+                    form_value.get("answer_0")
+                    or form_value.get("answer")
                     or action_payload.get("input_value")
                     or ""
                 ).strip()
+                if text:
+                    selected = None
                 if selected is None and not text:
                     return {
                         "ok": False,
@@ -470,7 +587,7 @@ def make_action_handler(
                             str(existing.payload.get("project") or "项目"),
                             pending_id,
                             str(existing.payload.get("question") or ""),
-                            list(existing.payload.get("options") or []),
+                            options,
                             selected=selected,
                             error="请选择一个选项或输入内容",
                         ),
@@ -521,6 +638,8 @@ def make_action_handler(
         if pending is None:
             existing = store.get(pending_id)
             if existing is not None:
+                if existing.status == "open" and _has_free_text(existing):
+                    return {"ok": True, "toast": {"type": "info", "content": "已处理"}}
                 return {
                     "ok": True,
                     "toast": {"type": "info", "content": "已处理"},
@@ -538,6 +657,32 @@ def make_action_handler(
         }
 
     return handle
+
+
+def _make_transport(
+    config: Config, broker: PendingBroker, store: PendingStore, deduper: EventDeduper
+) -> FeishuTransport:
+    holder: dict[str, FeishuTransport] = {}
+
+    def notify(chat_id: str, text: str) -> None:
+        transport = holder.get("transport")
+        if transport is None:
+            return
+
+        def send() -> None:
+            try:
+                transport.send_text(chat_id, text)
+            except Exception:
+                pass
+
+        threading.Thread(target=send, daemon=True).start()
+
+    handler = make_action_handler(
+        config, broker, store, deduper, notify=notify
+    )
+    transport = FeishuTransport(config, handler)
+    holder["transport"] = transport
+    return transport
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -561,9 +706,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     store.expire_open()
     deduper = EventDeduper(config.state_dir / "event-dedupe.json")
     broker = PendingBroker(store)
-    transport = FeishuTransport(
-        config, make_action_handler(config, broker, store, deduper)
-    )
+    transport = _make_transport(config, broker, store, deduper)
 
     async def run() -> str:
         broker.bind_loop(asyncio.get_running_loop())
@@ -615,9 +758,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     store.expire_open()
     deduper = EventDeduper(config.state_dir / "event-dedupe.json")
     broker = PendingBroker(store)
-    transport = FeishuTransport(
-        config, make_action_handler(config, broker, store, deduper)
-    )
+    transport = _make_transport(config, broker, store, deduper)
     manager = SessionManager(config, transport, store, broker)
     control: ControlServer | None = None
 

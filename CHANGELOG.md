@@ -7,8 +7,9 @@ All notable changes to this project are documented here.
 ### Added
 
 - Multi-question cards: one `ask_user` can ask up to 5 questions (single or multi
-  select) in a single card; per-question free text is supported and is mutually
-  exclusive with that question's options (text wins); one Submit returns every answer.
+  select) in a single card. Questions with free text use form selects plus an input
+  (no intermediate buttons, so typed text is never cleared); text and options are
+  mutually exclusive (text wins); one Submit returns every answer.
 
 ## [0.1.0] — 2026-12-14
 

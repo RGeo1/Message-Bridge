@@ -57,13 +57,18 @@ MULTI_Q_DONE: Q1=方案A; Q2=API, UI
 
 ## 每题自由补充（互斥）
 
-- `allow_free_text: true` 的题在卡片底部有对应输入框（`answer_0`、`answer_1`…）
-- 选项与补充**互斥**：提交时文本非空则忽略该题选项，只回填文本
-- 实测两题：Q1 点方案A + 输入“补充一”，Q2 只输入“补充二”
-  - `form={'answer_0':'补充一','answer_1':'补充二'}`
+- `allow_free_text: true` 的题使用表单下拉 + 输入框 + 一次提交：
+  - 单选 `select_static`（`choice_N`）、多选 `multi_select_static`（`choice_N`）
+  - 补充文本 `input`（`answer_N`）
+  - 表单内一次 `form_submit`
+- **不使用中途 action 按钮**：实测发现飞书客户端点击 action 按钮会清空同卡表单输入；即使 bridge 不刷新卡片也会清空。改为下拉后，中途无 action，输入不会被重置。
+- 选项与补充**互斥**：提交时文本非空则忽略该题选项，只回填文本。
+- 下拉表单实测：Q1 下拉 A + 输入“补充一”，Q2 多选 X/Y + 输入“补充二”
+  - `form={'choice_0':'0','choice_1':['0','1'],'answer_0':'补充一','answer_1':'补充二'}`
   - 模型收到 `Q1=补充一; Q2=补充二`
   - `pending`: `{"selected":[],"text":"补充一"}` / `{"selected":[],"text":"补充二"}`
-- 另测单题纯文本：`form={'answer_0':'hello'}` → `Q1=hello`
+- 早期按钮+输入方案实测：输入后点选项，提交时 `form_value` 为空；确认是客户端行为，已废弃。
+- 单测：`select_static`/`multi_select_static` 的 `choice_N` 解析、文本优先、空提交拒绝；72 tests。
 
 ## 混合场景（一卡四题）
 
