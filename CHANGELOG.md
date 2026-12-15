@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- New-user onboarding: the README now walks through Feishu app creation,
+  credentials, whitelist discovery, group initialization and commands.
+- An empty operator whitelist no longer blocks `serve`; it warns and rejects all
+  actions until an `open_id` is added. Unauthorized messages/actions now reveal
+  the sender's `open_id` so the first user can bootstrap the whitelist.
+
 ## [0.3.0] — 2026-12-16
 
 ### Added

@@ -168,6 +168,7 @@ def test_rejects_non_whitelisted_sender(tmp_path: Path):
     handler(_payload(sender_open_id="ou_other"))
     assert transport.sent
     assert "无权限" in transport.sent[0][1]
+    assert "ou_other" in transport.sent[0][1]
     assert manager.submitted == []
 
 
