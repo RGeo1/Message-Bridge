@@ -22,9 +22,9 @@
 
 **一条命令配置已完成并合并（2026-12-16，PR #15，E2E PASS）**：`feishu-bridge setup` / Claude Code `/feishu-setup` 开启 15 分钟配置模式；首个 @bot 发送者自动加入白名单，首次绑定完成即结束配置并继续 serve；`setup-status` 可查进度。真实群绑定/`/rebind` 已验证。185 tests。
 
-**0.3.1 发版中（2026-12-16，`release/0.3.1`）**：wheel/sdist 将包含一条命令配置。合并后打 tag `v0.3.1` 并创建 GitHub Release。
+**0.3.1 已发布（2026-12-16，PR #16，tag `v0.3.1`）**：wheel/sdist 包含一条命令配置；185 tests。
 
-**下一步**：合并 0.3.1 并发 Release；之后按需 0.4.0 多 IM / 0.5.0 多 agent。详见 `docs/PLAND.md` 4.1。
+**下一步（按需）：0.4.0 多 IM / 0.5.0 多 agent**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
 
