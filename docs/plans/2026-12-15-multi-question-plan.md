@@ -1,0 +1,95 @@
+# 多问题卡执行计划
+
+- 日期：2026-12-15
+- 状态：已完成（2026-12-15）
+- 目标版本：0.2.0
+- 上游设计：`docs/designs/feishu-dev-bridge.md`、`docs/decisions/2026-12-13-c2-stream-json.md`
+
+## 目标
+
+一次 `ask_user` 可以在同一张飞书卡片里提出多个问题，用户逐题选择后一次性提交，减少卡片数量和点击轮次。
+
+## 交互
+
+1. 模型调用 `ask_user`，传 `questions` 数组：
+
+```json
+{
+  "questions": [
+    {"question": "选哪个方案？", "options": ["A", "B"], "multi_select": false},
+    {"question": "涉及哪些模块？", "options": ["API", "UI", "DB"], "multi_select": true}
+  ]
+}
+```
+
+2. bridge 创建 kind=`multi_question` 的 pending，发一张卡片：
+   - 每题一个标题 + 选项按钮
+   - 单选：点一个选项设为选中（`pick:<题号>:<选项号>`）
+   - 多选：toggle（`toggle:<题号>:<选项号>`）
+   - 「提交」+「取消回答」
+3. 点选项只更新选中并刷新卡片，不立即回填。
+4. 点「提交」时校验每题都已作答：
+   - 单选：必须选中一个
+   - 多选：至少选中一个
+   - 未答完：提示「请回答所有问题」，pending 保持 open
+5. 全部答完：resolve 为
+   `multi_question:{"answers":[{"selected":[0]},{"selected":[0,2]}]}`
+6. 模型收到：
+   ```
+   Q1: A
+   Q2: API, DB
+   ```
+
+## 数据与状态
+
+- pending payload：
+  ```json
+  {
+    "questions": [
+      {"question": "...", "options": ["..."], "multi_select": false, "selected": null},
+      {"question": "...", "options": ["..."], "multi_select": true, "selected": []}
+    ],
+    "project": "..."
+  }
+  ```
+- 单选 `selected` 为 int 或 null；多选为 int 列表。
+- 新增 `PendingStore.select_question(pending_id, q_index, o_index)`：原子更新选中，不 claim。
+- 提交时 `claim`，答案 JSON 落盘。
+
+## 卡片
+
+- 标题：`多问题 · <项目>`
+- 每题：markdown 标题 + 选项按钮（✓/○）
+- 选项按钮按 3 个一行分块
+- 末尾：「提交」+「取消回答」
+- 限制：最多 5 个问题、每题最多 5 个选项；超出直接返回工具错误
+
+## 回填与结果
+
+- `_ask_multi_question` 解析 answers，按题号拼接 `Qn: 选项文本`。
+- `done_card` 详情列出每题的选中项。
+- 超时：卡片变「已过期」，模型收到超时提示。
+- 取消：返回「用户取消了回答」。
+
+## 测试
+
+- store：单选设置、少量切换、多选 toggle、非法题号/选项号、提交后不可再选。
+- action handler：
+  - pick/toggle 只更新不 resolve
+  - 未答完提交被拒绝
+  - 全部答完提交后 claimed，done card 含各题答案
+- 卡片结构：每题按钮 choice 为 `pick/toggle:<q>:<o>`，含 submit/cancel。
+- 实点：2 个问题（Q1 单选、Q2 多选），答完提交，模型收到两行答案。
+
+## 验收
+
+- 一张卡回答多个问题，只回填一次。
+- 单选/多选混用正确。
+- 未答完不能提交。
+- 51+ 单测通过；实点成功。
+
+## 不在本次范围
+
+- 每题自由文本（后续）
+- 超过 5 个问题/选项（先限制）
+- 多问题 + 自由文本组合

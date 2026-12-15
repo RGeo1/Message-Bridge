@@ -37,6 +37,7 @@ from .redact import redact_text
 from .router import (
     done_card,
     multi_card,
+    multi_question_card,
     multi_text_card,
     permission_card,
     plan_card,
@@ -203,18 +204,34 @@ class ClaudeHost:
                     "options": {"type": "array", "items": {"type": "string"}},
                     "multi_select": {"type": "boolean"},
                     "allow_free_text": {"type": "boolean"},
+                    "questions": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "question": {"type": "string"},
+                                "options": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                },
+                                "multi_select": {"type": "boolean"},
+                            },
+                            "required": ["question", "options"],
+                        },
+                    },
                 },
-                "required": ["question"],
             },
         )
         async def ask_user(args: dict[str, Any]) -> dict[str, Any]:
             question = str(args.get("question") or "")
             options = [str(item) for item in (args.get("options") or [])]
+            questions = args.get("questions") or []
             return await host._ask_user(
                 question,
                 options,
                 multi_select=bool(args.get("multi_select")),
                 allow_free_text=bool(args.get("allow_free_text")),
+                questions=questions,
             )
 
         return create_sdk_mcp_server("bridge", "1.0.0", [ask_user])
@@ -225,7 +242,10 @@ class ClaudeHost:
         options: list[str],
         multi_select: bool = False,
         allow_free_text: bool = False,
+        questions: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
+        if questions:
+            return await self._ask_multi_question(questions)
         if multi_select and options:
             if allow_free_text:
                 return await self._ask_multi_text(question, options)
@@ -304,6 +324,79 @@ class ClaudeHost:
             indices = [int(item) for item in raw.split(",") if item.strip().isdigit()]
             selected = [options[index] for index in indices if 0 <= index < len(options)]
             return _tool_text("\n".join(selected) if selected else "（未选择任何选项）")
+        return _tool_text(str(answer))
+
+    async def _ask_multi_question(
+        self, questions: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        if len(questions) > 5:
+            return _tool_text("（最多支持 5 个问题）")
+        normalized: list[dict[str, Any]] = []
+        for item in questions:
+            if not isinstance(item, dict):
+                return _tool_text("（questions 格式无效）")
+            question = str(item.get("question") or "").strip()
+            options = [str(option) for option in (item.get("options") or [])]
+            if not question or not options:
+                return _tool_text("（每题都需要 question 和 options）")
+            if len(options) > 5:
+                return _tool_text("（每题最多支持 5 个选项）")
+            multi = bool(item.get("multi_select"))
+            normalized.append(
+                {
+                    "question": question,
+                    "options": options,
+                    "multi_select": multi,
+                    "selected": [] if multi else None,
+                }
+            )
+
+        pending = self.broker.create(
+            "multi_question",
+            self.session_id or "unknown",
+            self.chat_id,
+            {"questions": normalized, "project": self.project_name},
+            self.config.ask_timeout_s,
+        )
+        sent = await self._send_pending_card(
+            pending,
+            multi_question_card(self.project_name, pending.id, normalized),
+        )
+        if not sent:
+            return _tool_text("（bridge 无法发送飞书卡片，请回到本地回答）")
+        try:
+            answer = await self.broker.wait(pending, self.config.ask_timeout_s)
+        except asyncio.TimeoutError:
+            await self._update_pending_card(
+                pending, done_card(self.project_name, "多问题", "已过期", "用户未在时限内回答。")
+            )
+            return _tool_text("（用户未在时限内回答）")
+
+        self.store.finish(pending.id, "done")
+        if answer == "cancel":
+            return _tool_text("用户取消了回答。")
+        if isinstance(answer, str) and answer.startswith("multi_question:"):
+            try:
+                data = json.loads(answer.split(":", 1)[1])
+            except (ValueError, TypeError):
+                data = {}
+            answers = data.get("answers") or []
+            lines = []
+            for index, item in enumerate(normalized, 1):
+                raw = answers[index - 1] if index - 1 < len(answers) else {}
+                selected = raw.get("selected") if isinstance(raw, dict) else None
+                if isinstance(selected, int):
+                    selected = [selected]
+                indices = [
+                    value
+                    for value in (selected or [])
+                    if isinstance(value, int) and 0 <= value < len(item["options"])
+                ]
+                texts = [item["options"][value] for value in indices]
+                lines.append(
+                    f"Q{index}: {', '.join(texts) if texts else '（未选择）'}"
+                )
+            return _tool_text("\n".join(lines))
         return _tool_text(str(answer))
 
     async def _ask_single_text(

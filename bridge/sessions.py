@@ -190,6 +190,43 @@ class PendingStore:
             self._save()
             return pending
 
+    def select_question(
+        self, pending_id: str, q_index: int, o_index: int
+    ) -> Pending | None:
+        """Update one question's selection in a multi-question card (no claim)."""
+        now = time.time()
+        with self._lock:
+            pending = self._items.get(pending_id)
+            if (
+                pending is None
+                or pending.status != "open"
+                or pending.kind != "multi_question"
+            ):
+                return None
+            if now > pending.expires_at:
+                pending.status = "expired"
+                self._save()
+                return None
+            questions = pending.payload.get("questions") or []
+            if q_index < 0 or q_index >= len(questions):
+                return None
+            question = questions[q_index]
+            options = question.get("options") or []
+            if o_index < 0 or o_index >= len(options):
+                return None
+            if question.get("multi_select"):
+                selected = list(question.get("selected") or [])
+                if o_index in selected:
+                    selected.remove(o_index)
+                else:
+                    selected.append(o_index)
+                question["selected"] = sorted(selected)
+            else:
+                question["selected"] = o_index
+            pending.payload["questions"] = questions
+            self._save()
+            return pending
+
     def finish(self, pending_id: str, status: str = "done") -> None:
         with self._lock:
             pending = self._items.get(pending_id)
