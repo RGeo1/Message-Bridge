@@ -4,8 +4,8 @@
 > 每次阶段推进、发版、重要决策或 PR 合并后必须更新本文件（约束见 CLAUDE.md）。
 
 最后更新：2026-12-16
-当前版本：0.2.0（已发布，tag `v0.2.0`；帮助功能在 Unreleased）
-当前分支：`main` @ `9ba42ab`
+当前版本：0.2.0（已发布，tag `v0.2.0`；群内初始化在 Unreleased）
+当前分支：`feat/in-chat-binding`（群内初始化，待合并）
 
 ---
 
@@ -69,22 +69,22 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | 0.2.0（已发布，tag `v0.2.0`；Unreleased: 帮助功能） |
-| 分支 / HEAD | `main` @ `9ba42ab` |
-| 远程 | `origin/main` 同步（PR #11 已合并） |
-| CI | green（PR #11：pytest 150 tests，40s） |
-| 本地测试 | 150 passed |
-| 工作区 | 同步状态文档更新，待提交 |
+| 当前版本 | 0.2.0（已发布，tag `v0.2.0`；Unreleased: 群内初始化） |
+| 分支 / HEAD | `feat/in-chat-binding`（基于 `main` @ `9ba42ab`） |
+| 远程 | 分支未推送 |
+| CI | 分支未跑；本地 173 tests 全绿 |
+| 本地测试 | 173 passed |
+| 工作区 | 群内初始化代码/文档更新，待提交 |
 | 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C）、#9（Card 2.0）、#10（0.2.0 发版）、#11（帮助卡） |
-| 运行形态 | `bridge serve` 常驻 + Card 2.0 卡片 + 群 @机器人 命令 + 自适应进度 + 单会话停止 + 帮助卡 |
-| 当前阶段 | 0.2.0 已发布；命令可发现性已合并；下一步 0.3.0 分发打包 |
+| 运行形态 | `bridge serve` 常驻 + Card 2.0 卡片 + 群内初始化 + 群 @机器人 命令 + 自适应进度 + 单会话停止 |
+| 当前阶段 | 0.2.0 已发布；命令可发现性已合并；群内初始化完成待合并；下一步 0.3.0 |
 
 ### 4.1 恢复上下文（重置会话后从这里开始）
 
-- **0.2.0 已发布**（tag `v0.2.0`）；命令可发现性已合并（PR #11）。
-- 测试基线：`pytest -q` → 150 passed。
-- **下一步**：0.3.0 分发打包（先写计划：wheel/sdist、干净 venv 安装验证、版本/发布流程）。
-- 关键记录：`docs/record/2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`（Card 2.0、表单 message_id 反查、`allow_free_text` 修复、发送重试）。
+- **0.2.0 已发布**（tag `v0.2.0`）；命令可发现性已合并（PR #11）；群内初始化完成待合并。
+- 测试基线：`pytest -q` → 173 passed。
+- **下一步**：合并群内初始化分支 → 0.3.0 分发打包（先写计划：wheel/sdist、干净 venv 安装验证、版本/发布流程）。
+- 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。
 - Phase B 关键文件：`bridge/progress.py`（自适应与偏好）、`bridge/activity.py`（本机空闲）、`bridge/claude_host.py`（进度钩子）、`bridge/message_handler.py`（`/progress`）、`docs/plans/2026-12-15-0.2.0-phase-b-plan.md`。
 - 进度卡行为：E2E 记录 `docs/record/2026-12-15-phase-b-e2e.md`；首个里程碑立即发送，之后 milestones 模式 10s 防抖。
 
@@ -122,6 +122,7 @@
 | 2026-12-15 | Card 2.0 视觉重构 | 原生布局、整宽按钮、表单 message_id 反查、真实点选 | PASS | `2026-12-15-card-v2-ui.md` |
 | 2026-12-15 | 0.2.0 发版 | bump 0.1.0 → 0.2.0、CHANGELOG、tag | PASS，PR #10 + `v0.2.0` | `CHANGELOG.md` |
 | 2026-12-15 | 命令可发现性 | 帮助卡、别名、未知命令兜底、入群欢迎 | PASS，PR #11（150 tests） | `2026-12-15-help-discovery.md` |
+| 2026-12-16 | 群内初始化 | 发目录即绑定、初始化卡、扫描兜底、旧群失效自动解绑 | PASS（173 tests） | `2026-12-16-in-chat-onboarding.md` |
 
 ---
 
@@ -324,13 +325,14 @@
 | 2026-12-15 | 用户反馈卡片交互与视觉需要打磨；优先于 0.2.0 发版 | 用户反馈 |
 | 2026-12-15 | 卡片迁移 Card 2.0；表单提交按 card message_id 反查 pending | `2026-12-15-card-v2-ui.md` |
 | 2026-12-15 | `ask_user` 子 schema 补 `allow_free_text`；REST 发送加一次重试 | 同上 |
+| 2026-12-16 | 群内初始化：动态绑定写 bindings.json；扫描兜底 bot_added；旧群失效自动解绑 | `2026-12-16-in-chat-onboarding.md` |
 | 2026-12-15 | 多问题卡并入 0.2.0，不单独发 0.1.1 | 本次规划 |
 
 ---
 
 ## 13. 质量与发布流程
 
-- **测试**：pytest（当前 150）；新增行为必须加测试；CI 每次 push/PR 跑 pytest。
+- **测试**：pytest（当前 173）；新增行为必须加测试；CI 每次 push/PR 跑 pytest。
 - **评审**：`/review`、`/qa`；关键阶段做真实飞书 E2E。
 - **发布**：feature branch → PR → CI green → merge → 更新 PLAND/CHANGELOG → 可选 tag。
 - **安全**：`.env` 不入库；飞书只发摘要/选项；`open_id` 白名单；控制面 loopback + token。

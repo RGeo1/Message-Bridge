@@ -79,6 +79,101 @@ def test_whitelist_rejects_unknown_operator(tmp_path: Path):
     assert store.get(pending.id).status == "open"
 
 
+def test_setup_form_binds_project(tmp_path: Path):
+    project = tmp_path / "demo"
+    project.mkdir()
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={},
+        allowed_open_ids={"ou_ok"},
+        bindings_path=tmp_path / "bindings.json",
+    )
+    store = PendingStore(tmp_path / "pending.json")
+    handler = make_action_handler(
+        config,
+        PendingBroker(store),
+        store,
+        EventDeduper(tmp_path / "dedupe.json"),
+    )
+
+    result = handler(
+        {},
+        "ou_ok",
+        "event-1",
+        "oc_1",
+        "msg",
+        {"form_value": {"project_dir": str(project)}},
+    )
+
+    assert result["ok"] is True
+    assert result["update"]["header"]["title"]["content"] == "初始化完成"
+    assert config.project_for_chat("oc_1") == str(project.resolve())
+
+
+def test_setup_form_reports_invalid_path(tmp_path: Path):
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={},
+        allowed_open_ids={"ou_ok"},
+        bindings_path=tmp_path / "bindings.json",
+    )
+    store = PendingStore(tmp_path / "pending.json")
+    handler = make_action_handler(
+        config,
+        PendingBroker(store),
+        store,
+        EventDeduper(tmp_path / "dedupe.json"),
+    )
+
+    result = handler(
+        {},
+        "ou_ok",
+        "event-1",
+        "oc_1",
+        "msg",
+        {"form_value": {"project_dir": str(tmp_path / "missing")}},
+    )
+
+    assert result["ok"] is False
+    assert "不存在" in _card_text(result["update"])
+
+
+def test_setup_form_rejects_non_whitelisted_operator(tmp_path: Path):
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={},
+        allowed_open_ids={"ou_ok"},
+        bindings_path=tmp_path / "bindings.json",
+    )
+    store = PendingStore(tmp_path / "pending.json")
+    handler = make_action_handler(
+        config,
+        PendingBroker(store),
+        store,
+        EventDeduper(tmp_path / "dedupe.json"),
+    )
+    project = tmp_path / "demo"
+    project.mkdir()
+
+    result = handler(
+        {},
+        "ou_other",
+        "event-1",
+        "oc_1",
+        "msg",
+        {"form_value": {"project_dir": str(project)}},
+    )
+
+    assert result["ok"] is False
+    assert config.project_for_chat("oc_1") is None
+
+
 def test_stop_button_calls_manager(tmp_path: Path):
     store = PendingStore(tmp_path / "pending.json")
     manager = FakeManager()

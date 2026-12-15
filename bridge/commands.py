@@ -45,6 +45,6 @@ def parse_command(text: str) -> Command:
             return Command("unknown", clean)
     if name in HELP_ALIASES:
         return Command("help", arg)
-    if name in {"run", "sessions", "progress", "stop"}:
+    if name in {"run", "sessions", "progress", "stop", "bind", "rebind"}:
         return Command(name, arg)
     return Command("unknown", clean)

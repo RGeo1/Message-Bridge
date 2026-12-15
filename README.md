@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：**0.2.0 已发布**（2026-12-15）：手机 `/run`、自适应进度、`/stop`、多问题卡，Card 2.0 原生卡片。帮助卡、命令别名、未知命令兜底与入群欢迎已合并（150 tests）。下一步 0.3.0：分发包。总计划见 `docs/PLAND.md`。
+**状态**：**0.2.0 已发布**（2026-12-15）：手机 `/run`、自适应进度、`/stop`、多问题卡，Card 2.0 原生卡片。帮助卡、命令别名、入群欢迎与**群内初始化（发目录即绑定）**已实现（173 tests）。下一步 0.3.0：分发包。总计划见 `docs/PLAND.md`。
 
 ## 目标
 
@@ -134,30 +134,32 @@ progress_max_gap_s = 600
 - **多问题卡**：一张卡回答多个问题（单选/多选混用）；带“自行补充”的题使用下拉 + 输入，补充与选项互斥（文本优先）；一次提交
 - **计划卡**：批准 / 拒绝
 
-### 新增项目
+### 新增项目（群内初始化）
 
-1. **建群并拉机器人**：为项目建一个飞书群，把机器人拉进去。
-2. **拿 `chat_id`**（在 bridge 仓库目录执行，只调 REST，不会和 serve 抢长连接）：
+1. **建群并拉机器人**：为项目建一个飞书群，把机器人拉进去（建群时同时勾选机器人也可以）。
+2. **填写初始化卡**：机器人会自动发「初始化配置」卡，填入项目根目录的绝对路径并提交。
+   - 没收到自动卡：在群里 @机器人 发任意消息，会回初始化卡
+   - 也可以直接 @机器人 发送目录路径，或 `/bind <路径>`
+3. **完成**：收到「初始化完成」后即可在群里 `@机器人 /run <任务>`，**不需要重启 bridge**。
 
-   ```bash
-   .venv\Scripts\python.exe scripts\c0_spike.py chats
-   ```
+说明：
 
-3. **加映射**到 `%LOCALAPPDATA%\feishu-dev-bridge\config.toml`：
+- 动态绑定保存在 `%LOCALAPPDATA%\feishu-dev-bridge\bindings.json`，与 `config.toml` 合并，重启后仍生效。
+- 一个群一个项目；项目已绑定到别的群会被拒绝。
+- 旧群解散/机器人已不在时，绑定冲突检查会自动清理旧绑定，允许项目绑定到新群。
+- 已绑定群更换目录：`/rebind <路径>`。
+- 机器人每 30 秒扫描一次未配置群并自动发初始化卡（兜底飞书不投递 bot_added 的情况）；可用 `onboarding_scan` / `onboarding_scan_interval_s` 调整。
 
-   ```toml
-   [projects.'E:\项目\Python项目\新项目']
-   chat_id = "oc_xxxxxxxx"
-   ```
+<details>
+<summary>高级：手动配置 config.toml</summary>
 
-4. **确保 serve 在跑**（没跑就启动，或开启 `autostart on`）。
-5. **提交会话**：
+```toml
+[projects.'E:\项目\Python项目\新项目']
+chat_id = "oc_xxxxxxxx"
+```
 
-   ```bash
-   .venv\Scripts\python.exe -m bridge.main start ^
-     --project "E:\项目\Python项目\新项目" ^
-     --prompt "先读 README，然后实现 X"
-   ```
+`chat_id` 可在 bridge 仓库目录执行 `.venv\Scripts\python.exe scripts\c0_spike.py chats` 获取。修改后重启 serve 生效。一般不需要手动配置，群内初始化会写入 `bindings.json`。
+</details>
 
 新项目**不需要** `.env`、hooks 或 bridge 代码；白名单是全局的。同一个飞书应用只能有一个 `serve`，不要为新项目再起一个。
 

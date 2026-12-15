@@ -10,13 +10,17 @@ to ~/.claude or any other tool's configuration.
 
 from __future__ import annotations
 
+import json
 import os
+import threading
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 APP_DIR_NAME = "feishu-dev-bridge"
 CONFIG_FILE_NAME = "config.toml"
+BINDINGS_FILE_NAME = "bindings.json"
 
 
 def default_state_dir() -> Path:
@@ -65,6 +69,13 @@ class Config:
     progress_active_idle_s: float = 120.0
     progress_min_gap_s: float = 60.0
     progress_max_gap_s: float = 600.0
+    onboarding_scan: bool = True
+    onboarding_scan_interval_s: float = 30.0
+    dynamic_projects: dict[str, str] = field(default_factory=dict)
+    bindings_path: Path | None = None
+    _lock: threading.RLock = field(
+        default_factory=threading.RLock, repr=False, compare=False
+    )
 
     @property
     def config_path(self) -> Path:
@@ -104,6 +115,99 @@ class Config:
                 "FEISHU_APP_ID / FEISHU_APP_SECRET（也兼容 APP_ID / APP_SECRET）。"
             )
 
+    def bind_project(
+        self,
+        chat_id: str,
+        path: str,
+        *,
+        rebind: bool = False,
+        is_chat_alive: Any = None,
+    ) -> str:
+        """Bind a group to an existing project directory.
+
+        Dynamic bindings persist in `bindings.json` and override config.toml
+        for the same chat/path on the next start.
+        """
+        chat = str(chat_id or "").strip()
+        raw = str(path or "").strip().strip('"').strip("'")
+        if not chat:
+            raise ValueError("缺少群 chat_id")
+        if not raw:
+            raise ValueError("请填写项目开发目录")
+        candidate = Path(raw).expanduser()
+        if not candidate.is_absolute():
+            raise ValueError("请填写绝对路径，例如 E:\\项目\\Python项目\\我的项目")
+        try:
+            resolved = candidate.resolve()
+        except OSError as exc:
+            raise ValueError(f"无法解析目录路径：{exc}") from exc
+        if not resolved.is_dir():
+            raise ValueError(f"目录不存在或不是目录：{resolved}")
+        key = str(resolved)
+
+        with self._lock:
+            existing = self.project_for_chat(chat)
+            if existing:
+                if normalize_project(existing) == normalize_project(key):
+                    return key
+                if not rebind:
+                    raise ValueError(
+                        f"本群已绑定项目：{existing}；如需更换请用 /rebind <路径>"
+                    )
+            stale_paths: list[str] = []
+            for raw_path, mapped in self.project_chats.items():
+                if (
+                    mapped != chat
+                    and normalize_project(raw_path) == normalize_project(key)
+                ):
+                    alive = is_chat_alive(mapped) if is_chat_alive else None
+                    if alive is False:
+                        stale_paths.append(raw_path)
+                        continue
+                    raise ValueError(f"该目录已绑定到另一个群（{mapped}）")
+
+            for raw_path in stale_paths:
+                self.project_chats.pop(raw_path, None)
+            if stale_paths:
+                stale_keys = {
+                    normalize_project(raw_path) for raw_path in stale_paths
+                }
+                self.dynamic_projects = {
+                    project: chat_id_value
+                    for project, chat_id_value in self.dynamic_projects.items()
+                    if normalize_project(project) not in stale_keys
+                }
+                self._save_bindings()
+
+            for raw_path, mapped in list(self.project_chats.items()):
+                if mapped == chat:
+                    self.project_chats.pop(raw_path, None)
+            self.dynamic_projects = {
+                project: chat_id_value
+                for project, chat_id_value in self.dynamic_projects.items()
+                if chat_id_value != chat
+                and normalize_project(project) != normalize_project(key)
+            }
+            self.dynamic_projects[key] = chat
+            self.project_chats[key] = chat
+            self._save_bindings()
+        return key
+
+    def _save_bindings(self) -> None:
+        if self.bindings_path is None:
+            return
+        self.bindings_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.bindings_path.with_name(self.bindings_path.name + ".tmp")
+        tmp.write_text(
+            json.dumps(
+                {"projects": self.dynamic_projects},
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        os.replace(tmp, self.bindings_path)
+
     def require_operator_whitelist(self) -> None:
         if not self.allowed_open_ids:
             raise SystemExit(
@@ -126,6 +230,14 @@ def _progress_style(value: object) -> str:
     return style if style in PROGRESS_STYLES else "compact"
 
 
+def _bool(value: object, default: bool) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() not in {"0", "false", "no", "off"}
+    return default
+
+
 def _progress_seconds(value: object, default: float, minimum: float) -> float:
     try:
         number = float(value)
@@ -143,6 +255,23 @@ def _read_toml(path: Path) -> dict:
         raise SystemExit(f"无法读取配置文件 {path}: {exc}") from exc
 
 
+def _load_bindings(path: Path) -> dict[str, str]:
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    projects = data.get("projects") if isinstance(data, dict) else None
+    if not isinstance(projects, dict):
+        return {}
+    return {
+        str(project): str(chat_id)
+        for project, chat_id in projects.items()
+        if str(project).strip() and str(chat_id).strip()
+    }
+
+
 def load_config(project_dir: str | Path | None = None) -> Config:
     project = Path(project_dir).resolve() if project_dir else None
     state = default_state_dir()
@@ -155,6 +284,16 @@ def load_config(project_dir: str | Path | None = None) -> Config:
         chat_id = entry.get("chat_id") if isinstance(entry, dict) else None
         if chat_id:
             project_chats[raw_path] = chat_id
+
+    bindings_path = state / BINDINGS_FILE_NAME
+    dynamic_projects = _load_bindings(bindings_path)
+    for raw_path, chat_id in dynamic_projects.items():
+        for known_path, known_chat in list(project_chats.items()):
+            if known_chat == chat_id or normalize_project(
+                known_path
+            ) == normalize_project(raw_path):
+                project_chats.pop(known_path, None)
+        project_chats[raw_path] = chat_id
 
     config_allowed = {
         str(item).strip()
@@ -192,4 +331,10 @@ def load_config(project_dir: str | Path | None = None) -> Config:
         ),
         progress_min_gap_s=min_gap,
         progress_max_gap_s=max(max_gap, min_gap),
+        onboarding_scan=_bool(data.get("onboarding_scan"), True),
+        onboarding_scan_interval_s=_progress_seconds(
+            data.get("onboarding_scan_interval_s"), 30.0, 5.0
+        ),
+        dynamic_projects=dynamic_projects,
+        bindings_path=bindings_path,
     )
