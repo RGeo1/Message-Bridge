@@ -38,6 +38,18 @@ docs/      设计文档与执行记录
 
 ## 安装
 
+**方式一：wheel（0.3.0+，推荐）**
+
+从 GitHub Release 下载 `feishu_develop_bridge-0.3.0-py3-none-any.whl`：
+
+```bash
+python -m venv .venv
+.venv\Scripts\pip install feishu_develop_bridge-0.3.0-py3-none-any.whl
+.venv\Scripts\feishu-bridge --help
+```
+
+**方式二：仓库 editable（开发）**
+
 ```bash
 cd feishu-develop-bridge
 uv venv
@@ -51,7 +63,7 @@ python -m venv .venv
 .venv\Scripts\pip install -e ".[dev]"
 ```
 
-安装后可用 `.venv\Scripts\feishu-bridge.exe`（或激活 venv 后直接 `feishu-bridge`）在任意目录运行。
+安装后可用 `.venv\Scripts\feishu-bridge.exe`（或激活 venv 后直接 `feishu-bridge`）在任意目录运行。需要 Python 3.14+。
 
 ## 使用
 
