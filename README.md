@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：0.1.0 已发布到 main（2026-12-14）；多问题卡与 0.2.0 Phase A（手机 @机器人 `/run`）已在 `feat/phase-a-message-entry` 完成（2026-12-15），CI green（92 tests）。下一步 0.2.0 Phase B：手机看进度。总计划见 `docs/PLAND.md`。
+**状态**：0.1.0 已发布到 main（2026-12-14）；多问题卡与 0.2.0 Phase A（手机 @机器人 `/run`）已合并到 main（2026-12-15，PR #6），CI green（92 tests）。下一步 0.2.0 Phase B：手机看进度。总计划见 `docs/PLAND.md`。
 
 ## 目标
 

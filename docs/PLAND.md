@@ -5,7 +5,7 @@
 
 最后更新：2026-12-15
 当前版本：0.1.0（多问题卡 + 0.2.0 Phase A 在 Unreleased）
-当前分支：`feat/phase-a-message-entry`（Phase A，待合并）
+当前分支：`main` @ `aaf8c90`
 
 ---
 
@@ -70,20 +70,20 @@
 | 项 | 值 |
 |---|---|
 | 当前版本 | 0.1.0（Unreleased: 多问题卡 + Phase A） |
-| 分支 / HEAD | `feat/phase-a-message-entry`（基于 `main` @ `6ede1b1`） |
-| 远程 | 分支未推送 |
-| CI | 分支未跑；本地 92 tests 全绿 |
+| 分支 / HEAD | `main` @ `aaf8c90` |
+| 远程 | `origin/main` 同步（PR #6 已合并） |
+| CI | green（PR #6：pytest 92 tests，41s） |
 | 本地测试 | 92 passed |
-| 工作区 | Phase A 代码/文档更新，待提交 |
-| 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留） |
+| 工作区 | 同步状态文档更新，待提交 |
+| 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A） |
 | 运行形态 | `bridge serve` 常驻 + 手机飞书卡片 + 群 @机器人 命令 |
-| 当前阶段 | 0.2.0 远程控制：Phase A 完成（待合并）、Phase D 完成；Phase B/C 未开始 |
+| 当前阶段 | 0.2.0 远程控制：Phase A/D 完成并合并；Phase B/C 未开始 |
 
 ### 4.1 恢复上下文（重置会话后从这里开始）
 
-- Phase A 已完成并真实 E2E 通过；当前在 `feat/phase-a-message-entry`，待提交/评审/合并。
+- Phase A 已完成并真实 E2E 通过，PR #6 已合并到 main（CI green）。
 - 测试基线：`pytest -q` → 92 passed。
-- **下一步**：Phase A 分支评审 + PR + CI green 后合并；然后进入 0.2.0 Phase B（手机看进度）。
+- **下一步**：0.2.0 Phase B（手机看进度）——先写计划：`progress_mode = off | milestones | interval`、节流、启动/进度/完成卡；计划完成后再实现。
 - Phase A 关键文件：`bridge/feishu.py`（消息事件）、`bridge/message_handler.py`（过滤/白名单/去重/命令）、`bridge/commands.py`（解析）、`bridge/config.py`（`project_for_chat`）、`docs/plans/2026-12-15-0.2.0-phase-a-plan.md`。
 - 若后续 Phase B/C 发现消息入口问题：回看 `docs/record/2026-12-15-phase-a-killgate.md` 与 `-e2e.md`。
 
@@ -135,7 +135,7 @@
 
 ## 7. 0.2.0 — 完整远程控制（详细）
 
-### Phase A · 手机发起任务（已完成 2026-12-15，待合并）
+### Phase A · 手机发起任务（已完成并合并，PR #6）
 
 **目标**：在项目群 @机器人 发命令即可开新会话。
 
