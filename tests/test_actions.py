@@ -243,8 +243,11 @@ def test_single_text_pick_then_submit_combines(tmp_path: Path):
     )
     assert result["ok"] is True
     assert store.get(pending.id).status == "claimed"
+    answer = json.loads(store.get(pending.id).answer.split(":", 1)[1])
+    assert answer["selected"] is None
+    assert answer["text"] == "补充说明"
     content = result["update"]["elements"][0]["content"]
-    assert "B" in content and "补充说明" in content
+    assert "补充说明" in content
 
 
 def test_single_text_submit_uses_text_only(tmp_path: Path):
@@ -321,8 +324,11 @@ def test_multi_text_submit_combines_selection_and_text(tmp_path: Path):
 
     assert result["ok"] is True
     assert store.get(pending.id).status == "claimed"
+    answer = json.loads(store.get(pending.id).answer.split(":", 1)[1])
+    assert answer["selected"] == []
+    assert answer["text"] == "补充说明"
     content = result["update"]["elements"][0]["content"]
-    assert "A" in content and "补充说明" in content
+    assert "补充说明" in content
 
 
 def test_multi_text_empty_submit_is_rejected(tmp_path: Path):
@@ -532,7 +538,77 @@ def test_multi_question_free_text_missing_is_rejected(tmp_path: Path):
 
     assert result["ok"] is False
     assert store.get(pending.id).status == "open"
-    assert "请回答所有问题" in result["update"]["elements"][0]["content"]
+    assert "请回答所有问题" in result["toast"]["content"]
+    # No card update: it would rebuild the form and clear typed text.
+    assert "update" not in result
+    assert store.get(pending.id).payload["questions"][0]["selected"] is None
+
+
+def test_multi_question_free_text_selection_does_not_update_card(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = _multi_question_free_text_pending(store)
+    notices: list[tuple[str, str]] = []
+    handler = make_action_handler(
+        _config(tmp_path),
+        PendingBroker(store),
+        store,
+        EventDeduper(tmp_path / "d.json"),
+        notify=lambda chat_id, text: notices.append((chat_id, text)),
+    )
+
+    result = handler(
+        {"pending_id": pending.id, "choice": "pick:0:0"}, "ou_ok", "e1", "c", "m"
+    )
+
+    assert result["ok"] is True
+    assert "update" not in result
+    assert store.get(pending.id).status == "open"
+    assert store.get(pending.id).payload["questions"][0]["selected"] == 0
+    assert notices and "输入内容保留" in notices[0][1]
+
+
+def test_multi_text_toggle_does_not_update_card(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "multi_text",
+        "s1",
+        "c1",
+        {"project": "demo", "question": "q", "options": ["A", "B"], "selected": []},
+        ttl_s=60,
+    )
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    result = handler(
+        {"pending_id": pending.id, "choice": "toggle:0"}, "ou_ok", "e1", "c", "m"
+    )
+
+    assert result["ok"] is True
+    assert "update" not in result
+    assert store.get(pending.id).payload["selected"] == [0]
+
+
+def test_single_text_pick_does_not_update_card(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "single_text",
+        "s1",
+        "c1",
+        {"project": "demo", "question": "q", "options": ["A", "B"], "selected": None},
+        ttl_s=60,
+    )
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    result = handler(
+        {"pending_id": pending.id, "choice": "pick:0"}, "ou_ok", "e1", "c", "m"
+    )
+
+    assert result["ok"] is True
+    assert "update" not in result
+    assert store.get(pending.id).payload["selected"] == 0
 
 
 def test_multi_question_mixed_modes_in_one_card(tmp_path: Path):
@@ -632,6 +708,117 @@ def test_multi_question_duplicate_submit_is_idempotent(tmp_path: Path):
     assert second["ok"] is True
     assert store.get(pending.id).status == "claimed"
     assert store.get(pending.id).answer == answer
+
+
+def test_single_text_select_value(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "single_text",
+        "s1",
+        "c1",
+        {"project": "demo", "question": "q", "options": ["A", "B"], "selected": None},
+        ttl_s=60,
+    )
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    result = handler(
+        {"pending_id": pending.id, "choice": "submit"},
+        "ou_ok",
+        "e1",
+        "c",
+        "m",
+        {"form_value": {"choice_0": "1"}, "value": {}},
+    )
+
+    assert result["ok"] is True
+    answer = json.loads(store.get(pending.id).answer.split(":", 1)[1])
+    assert answer["selected"] == 1
+    assert answer["text"] == ""
+
+
+def test_multi_text_select_values(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "multi_text",
+        "s1",
+        "c1",
+        {"project": "demo", "question": "q", "options": ["A", "B"], "selected": []},
+        ttl_s=60,
+    )
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    result = handler(
+        {"pending_id": pending.id, "choice": "submit"},
+        "ou_ok",
+        "e1",
+        "c",
+        "m",
+        {"form_value": {"choice_0": ["0", "1"]}, "value": {}},
+    )
+
+    assert result["ok"] is True
+    answer = json.loads(store.get(pending.id).answer.split(":", 1)[1])
+    assert answer["selected"] == [0, 1]
+    assert answer["text"] == ""
+
+
+def test_multi_question_select_values_with_text_override(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "multi_question",
+        "s1",
+        "c1",
+        {
+            "project": "demo",
+            "questions": [
+                {
+                    "question": "q0",
+                    "options": ["A", "B"],
+                    "multi_select": False,
+                    "allow_free_text": False,
+                    "selected": None,
+                },
+                {
+                    "question": "q1",
+                    "options": ["X", "Y"],
+                    "multi_select": False,
+                    "allow_free_text": True,
+                    "selected": None,
+                },
+            ],
+        },
+        ttl_s=60,
+    )
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    result = handler(
+        {"pending_id": pending.id, "choice": "submit"},
+        "ou_ok",
+        "e1",
+        "c",
+        "m",
+        {
+            "form_value": {
+                "choice_0": "1",
+                "choice_1": "0",
+                "answer_1": "自定义",
+            },
+            "value": {},
+        },
+    )
+
+    assert result["ok"] is True
+    answer = json.loads(store.get(pending.id).answer.split(":", 1)[1])
+    assert answer["answers"] == [
+        {"selected": [1], "text": ""},
+        {"selected": [], "text": "自定义"},
+    ]
 
 
 def test_tool_result_keeps_the_users_exact_answer():

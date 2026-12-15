@@ -52,9 +52,11 @@ from .sessions import Pending, PendingBroker, PendingStore
 ASK_SYSTEM_APPEND = """
 You are running under a bridge that talks to the user through Feishu cards.
 When you need a decision from the user, call the mcp__bridge__ask_user tool
-with a question and 2-4 options. Do not call AskUserQuestion; it is unavailable
-in this headless session and will be rejected. Permission requests and plan
-approval are handled by the bridge automatically.
+with a question and 2-4 options. For multiple questions in one card, pass the
+`questions` array and preserve each question's `multi_select` and
+`allow_free_text` flags exactly as requested. Do not call AskUserQuestion; it is
+unavailable in this headless session and will be rejected. Permission requests
+and plan approval are handled by the bridge automatically.
 """
 
 MAX_QUESTIONS = 5

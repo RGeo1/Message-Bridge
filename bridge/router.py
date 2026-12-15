@@ -184,6 +184,57 @@ def _text_form(
     }
 
 
+def _select_component(q_index: int, question: dict[str, Any]) -> dict[str, Any]:
+    options = [
+        {
+            "text": {"tag": "plain_text", "content": str(option)[:60]},
+            "value": str(index),
+        }
+        for index, option in enumerate(question.get("options") or [])
+    ]
+    return {
+        "tag": (
+            "multi_select_static"
+            if question.get("multi_select")
+            else "select_static"
+        ),
+        "name": f"choice_{q_index}",
+        "placeholder": {"tag": "plain_text", "content": f"Q{q_index + 1} 请选择"},
+        "options": options,
+    }
+
+
+def _select_form(
+    pending_id: str, questions: list[dict[str, Any]]
+) -> dict[str, Any]:
+    elements: list[dict[str, Any]] = []
+    for q_index, question in enumerate(questions):
+        elements.append(_select_component(q_index, question))
+        if question.get("allow_free_text"):
+            elements.append(
+                {
+                    "tag": "input",
+                    "name": f"answer_{q_index}",
+                    "placeholder": {
+                        "tag": "plain_text",
+                        "content": f"Q{q_index + 1} 自定义补充（与选择互斥）",
+                    },
+                    "max_length": 1000,
+                }
+            )
+    elements.append(
+        {
+            "tag": "button",
+            "name": "submit",
+            "text": {"tag": "plain_text", "content": "提交"},
+            "type": "primary",
+            "action_type": "form_submit",
+            "value": {"pending_id": pending_id, "choice": "submit"},
+        }
+    )
+    return {"tag": "form", "name": "answers_form", "elements": elements}
+
+
 def single_text_card(
     project_name: str,
     pending_id: str,
@@ -193,34 +244,22 @@ def single_text_card(
     error: str = "",
 ) -> dict[str, Any]:
     safe_question, _ = redact_text(question, 500)
-    lines = [safe_question or "（问题为空）", ""]
-    for index, option in enumerate(options):
-        safe_option, _ = redact_text(str(option), 200)
-        mark = "✓" if index == selected else "○"
-        lines.append(f"{mark} {safe_option}")
-    lines.append("")
-    lines.append("_选择一个选项，也可以补充文本，最后点「提交」。_")
+    body = safe_question or "（问题为空）"
+    body += "\n\n_从下拉选择，或在输入框补充；两者互斥（文本优先）；点「提交」生效。_"
     if error:
-        lines.append(f"**{error}**")
+        body += f"\n\n**{error}**"
 
-    elements: list[dict[str, Any]] = [
-        {"tag": "markdown", "content": "\n".join(lines)}
+    questions = [
+        {
+            "question": safe_question,
+            "options": options,
+            "multi_select": False,
+            "allow_free_text": True,
+        }
     ]
-    buttons = []
-    for index, option in enumerate(options):
-        mark = "✓ " if index == selected else "○ "
-        buttons.append(
-            _button(
-                mark + str(option),
-                f"pick:{index}",
-                pending_id,
-                "primary" if index == selected else "default",
-            )
-        )
-    for row in _chunk(buttons, BUTTONS_PER_ROW):
-        elements.append({"tag": "action", "actions": row})
-    elements.append(_text_form(pending_id, choice="submit", label="提交"))
-    elements.append(
+    elements: list[dict[str, Any]] = [
+        {"tag": "markdown", "content": body},
+        _select_form(pending_id, questions),
         {
             "tag": "action",
             "actions": [
@@ -231,8 +270,8 @@ def single_text_card(
                     "value": {"pending_id": pending_id, "choice": "cancel"},
                 }
             ],
-        }
-    )
+        },
+    ]
     return _raw_card(f"单选或输入 · {project_name}", "blue", elements)
 
 
@@ -245,31 +284,22 @@ def multi_text_card(
     error: str = "",
 ) -> dict[str, Any]:
     safe_question, _ = redact_text(question, 500)
-    selected_set = set(selected or [])
-    lines = [safe_question or "（问题为空）", ""]
-    for index, option in enumerate(options):
-        safe_option, _ = redact_text(str(option), 200)
-        mark = "✓" if index in selected_set else "○"
-        lines.append(f"{mark} {safe_option}")
+    body = safe_question or "（问题为空）"
+    body += "\n\n_从下拉多选，或在输入框补充；两者互斥（文本优先）；点「提交」生效。_"
     if error:
-        lines.append(f"\n**{error}**")
+        body += f"\n\n**{error}**"
 
-    elements: list[dict[str, Any]] = [{"tag": "markdown", "content": "\n".join(lines)}]
-    buttons = []
-    for index, option in enumerate(options):
-        mark = "✓ " if index in selected_set else "○ "
-        buttons.append(
-            _button(
-                mark + str(option),
-                f"toggle:{index}",
-                pending_id,
-                "primary" if index in selected_set else "default",
-            )
-        )
-    for row in _chunk(buttons, BUTTONS_PER_ROW):
-        elements.append({"tag": "action", "actions": row})
-    elements.append(_text_form(pending_id, choice="submit", label="提交"))
-    elements.append(
+    questions = [
+        {
+            "question": safe_question,
+            "options": options,
+            "multi_select": True,
+            "allow_free_text": True,
+        }
+    ]
+    elements: list[dict[str, Any]] = [
+        {"tag": "markdown", "content": body},
+        _select_form(pending_id, questions),
         {
             "tag": "action",
             "actions": [
@@ -280,8 +310,8 @@ def multi_text_card(
                     "value": {"pending_id": pending_id, "choice": "cancel"},
                 }
             ],
-        }
-    )
+        },
+    ]
     return _raw_card(f"多选或输入 · {project_name}", "blue", elements)
 
 
@@ -295,6 +325,11 @@ def multi_question_card(
     if error:
         intro += f"\n\n**{error}**"
     has_free_text = any(bool(question.get("allow_free_text")) for question in questions)
+    if has_free_text:
+        intro += (
+            "\n\n_带输入框的题目：在下方下拉中选择，或在输入框补充；"
+            "两者互斥（文本优先）；点「提交」生效。_"
+        )
     elements: list[dict[str, Any]] = [{"tag": "markdown", "content": intro}]
 
     for q_index, question in enumerate(questions):
@@ -310,12 +345,14 @@ def multi_question_card(
 
         safe_question, _ = redact_text(str(question.get("question") or ""), 300)
         lines = [f"**Q{q_index + 1}. {safe_question}**"]
+        if has_free_text:
+            lines.append("_在下方下拉中选择，或在输入框补充；两者互斥（文本优先）。_")
+            elements.append({"tag": "markdown", "content": "\n".join(lines)})
+            continue
         for o_index, option in enumerate(options):
             safe_option, _ = redact_text(str(option), 100)
             mark = "✓" if o_index in selected_set else "○"
             lines.append(f"{mark} {safe_option}")
-        if question.get("allow_free_text"):
-            lines.append("_选项与下方补充二选一；填写补充会忽略选项。_")
         elements.append({"tag": "markdown", "content": "\n".join(lines)})
 
         buttons = []
@@ -334,32 +371,7 @@ def multi_question_card(
             elements.append({"tag": "action", "actions": row})
 
     if has_free_text:
-        form_elements: list[dict[str, Any]] = []
-        for q_index, question in enumerate(questions):
-            if not question.get("allow_free_text"):
-                continue
-            form_elements.append(
-                {
-                    "tag": "input",
-                    "name": f"answer_{q_index}",
-                    "placeholder": {
-                        "tag": "plain_text",
-                        "content": f"Q{q_index + 1} 自行补充（与选项互斥）",
-                    },
-                    "max_length": 1000,
-                }
-            )
-        form_elements.append(
-            {
-                "tag": "button",
-                "name": "submit",
-                "text": {"tag": "plain_text", "content": "提交"},
-                "type": "primary",
-                "action_type": "form_submit",
-                "value": {"pending_id": pending_id, "choice": "submit"},
-            }
-        )
-        elements.append({"tag": "form", "name": "answers_form", "elements": form_elements})
+        elements.append(_select_form(pending_id, questions))
         elements.append(
             {
                 "tag": "action",
