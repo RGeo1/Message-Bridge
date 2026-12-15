@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Callable
 from .commands import HELP_TEXT, MAX_TASK_CHARS, parse_command
 from .config import PROGRESS_MODES, PROGRESS_STYLES, Config
 from .feishu import FeishuTransport
+from .help import help_card, unconfigured_card, welcome_text
 from .idempotency import EventDeduper
 
 if TYPE_CHECKING:
@@ -53,6 +54,17 @@ def make_message_handler(
         except Exception as exc:  # never let a reply failure kill the worker
             print(f"[bridge] message reply failed: {exc}", flush=True)
 
+    def send_help(
+        chat_id: str, project_name: str, topic: str | None = None, intro: str = ""
+    ) -> None:
+        try:
+            transport.send_card(
+                chat_id, help_card(project_name, topic=topic, intro=intro)
+            )
+        except Exception as exc:
+            print(f"[bridge] help card failed: {exc}", flush=True)
+            reply(chat_id, f"项目：{project_name}\n\n{HELP_TEXT}")
+
     def handle(payload: MessagePayload) -> None:
         chat_id = str(payload.get("chat_id") or "")
         message_id = str(payload.get("message_id") or "")
@@ -86,13 +98,14 @@ def make_message_handler(
         project_name = Path(project).name
 
         if command.name == "help":
-            reply(chat_id, f"项目：{project_name}\n\n{HELP_TEXT}")
+            topic = command.arg.strip().lower() or None
+            send_help(chat_id, project_name, topic=topic)
             return
 
         if command.name == "run":
             task = command.arg.strip()
             if not task:
-                reply(chat_id, "用法：/run <任务>")
+                send_help(chat_id, project_name, topic="run")
                 return
             if len(task) > MAX_TASK_CHARS:
                 reply(
@@ -155,10 +168,11 @@ def make_message_handler(
                     f"已恢复 config 默认：{progress.mode} / {progress.style}。",
                 )
                 return
-            reply(
+            send_help(
                 chat_id,
-                "用法：/progress [auto|off|milestones|interval|"
-                "style compact|detailed|reset]",
+                project_name,
+                topic="progress",
+                intro="参数不正确，用法如下：",
             )
             return
 
@@ -198,7 +212,11 @@ def make_message_handler(
                 )
             return
 
-        reply(chat_id, f"未知命令。\n\n{HELP_TEXT}")
+        send_help(
+            chat_id,
+            project_name,
+            intro="没有识别这个命令，下面是可用命令。",
+        )
 
     def safe_handle(payload: MessagePayload) -> None:
         try:
@@ -207,3 +225,32 @@ def make_message_handler(
             print(f"[bridge] message handler failed: {exc}", flush=True)
 
     return safe_handle
+
+
+def make_bot_added_handler(
+    config: Config, transport: FeishuTransport
+) -> Callable[[dict[str, Any]], None]:
+    """Send a welcome + help card when the bot is added to a group."""
+
+    def handle(payload: dict[str, Any]) -> None:
+        chat_id = str(payload.get("chat_id") or "")
+        if not chat_id:
+            return
+        project = config.project_for_chat(chat_id)
+        if not project:
+            try:
+                transport.send_card(chat_id, unconfigured_card())
+            except Exception as exc:
+                print(f"[bridge] welcome card failed: {exc}", flush=True)
+            return
+        project_name = Path(project).name
+        try:
+            transport.send_text(chat_id, welcome_text(project_name))
+        except Exception as exc:
+            print(f"[bridge] welcome text failed: {exc}", flush=True)
+        try:
+            transport.send_card(chat_id, help_card(project_name))
+        except Exception as exc:
+            print(f"[bridge] help card failed: {exc}", flush=True)
+
+    return handle

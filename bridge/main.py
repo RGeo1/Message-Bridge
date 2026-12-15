@@ -19,7 +19,7 @@ from .config import Config, load_config
 from .control import ControlServer, request as control_request
 from .feishu import FeishuTransport
 from .idempotency import EventDeduper
-from .message_handler import make_message_handler
+from .message_handler import make_bot_added_handler, make_message_handler
 from .progress import ProgressController
 from .redact import redact_text
 from .router import (
@@ -832,6 +832,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     transport.on_message = make_message_handler(
         config, manager, transport, deduper, progress=progress
     )
+    transport.on_bot_added = make_bot_added_handler(config, transport)
     control: ControlServer | None = None
 
     async def run() -> None:

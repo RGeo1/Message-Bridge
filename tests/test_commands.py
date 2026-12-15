@@ -29,3 +29,17 @@ def test_parse_unknown_command():
 
 def test_parse_is_case_insensitive_for_command_name():
     assert parse_command("@_user_1 /RUN task") == Command("run", "task")
+
+
+def test_help_aliases():
+    for text in ("/help", "/?", "/？", "/菜单", "/指令", "/命令", "/帮助", "/h"):
+        assert parse_command(f"@_user_1 {text}") == Command("help", "")
+    assert parse_command("@_user_1 帮助") == Command("help", "")
+    assert parse_command("@_user_1 help run") == Command("help", "run")
+    assert parse_command("@_user_1 /help run") == Command("help", "run")
+
+
+def test_plain_run_is_not_a_command():
+    # Without a slash, only help aliases are recognized; plain text falls back
+    # to the help card instead of starting a session by accident.
+    assert parse_command("@_user_1 run tests") == Command("unknown", "run tests")
