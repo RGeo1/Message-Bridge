@@ -4,6 +4,8 @@
 
 ## 当前阶段
 
+**0.1.0 已发布到 main**（2026-12-14，PR #1 合并，CI green）。**0.2.0 Phase D 多问题卡已完成**（2026-12-15，单卡多问题、单选/多选混用、一次提交；55 tests）。计划见 `docs/plans/2026-12-15-multi-question-plan.md`。
+
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
 
 **C1 kill-gate 失败（2026-12-13）**：`claude --resume` 拒绝接管仍在运行的会话（阻塞或空闲都一样），`stop` 后 resume 会丢失待决 tool call。C1 已废弃。

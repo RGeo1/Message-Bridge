@@ -21,6 +21,7 @@ from .idempotency import EventDeduper
 from .router import (
     done_card,
     multi_card,
+    multi_question_card,
     multi_text_card,
     single_text_card,
     text_card,
@@ -95,7 +96,14 @@ OUTCOMES = {
 def _outcome_for(pending, choice: str) -> str:
     answer = str(pending.answer) if pending.answer is not None else choice
     if answer.startswith(
-        ("option:", "multi:", "multi_text:", "single_text:", "text:")
+        (
+            "option:",
+            "multi:",
+            "multi_question:",
+            "multi_text:",
+            "single_text:",
+            "text:",
+        )
     ):
         return "已回答"
     return OUTCOMES.get(answer, "已回答" if pending.kind == "question" else "已处理")
@@ -146,6 +154,27 @@ def _done_card_for(pending):
         if text:
             parts.append(f"补充: {text}")
         detail = "；".join(parts)
+    elif answer.startswith("multi_question:"):
+        try:
+            data = json.loads(answer.split(":", 1)[1])
+        except (ValueError, TypeError):
+            data = {}
+        questions = pending.payload.get("questions") or []
+        answers = data.get("answers") or []
+        parts = []
+        for index, question in enumerate(questions, 1):
+            raw = answers[index - 1] if index - 1 < len(answers) else {}
+            selected = raw.get("selected") if isinstance(raw, dict) else None
+            if isinstance(selected, int):
+                selected = [selected]
+            options = question.get("options") or []
+            texts = [
+                str(options[value])
+                for value in (selected or [])
+                if isinstance(value, int) and 0 <= value < len(options)
+            ]
+            parts.append(f"Q{index}: {', '.join(texts) if texts else '（未选择）'}")
+        detail = "；".join(parts)
     elif answer.startswith("single_text:"):
         try:
             data = json.loads(answer.split(":", 1)[1])
@@ -184,6 +213,12 @@ def _card_for(pending):
             str(pending.payload.get("question") or ""),
             list(pending.payload.get("options") or []),
             list(pending.payload.get("selected") or []),
+        )
+    if pending.status == "open" and pending.kind == "multi_question":
+        return multi_question_card(
+            project,
+            pending.id,
+            list(pending.payload.get("questions") or []),
         )
     if pending.status == "open" and pending.kind == "single_text":
         return single_text_card(
@@ -239,6 +274,74 @@ def make_action_handler(
 
         existing = store.get(pending_id)
         if existing is not None and existing.status == "open":
+            if existing.kind == "multi_question" and (
+                choice.startswith("pick:") or choice.startswith("toggle:")
+            ):
+                parts = choice.split(":")
+                if len(parts) != 3:
+                    return {
+                        "ok": False,
+                        "toast": {"type": "error", "content": "无效的问题选项"},
+                        "update": _card_for(existing),
+                    }
+                try:
+                    q_index, o_index = int(parts[1]), int(parts[2])
+                except ValueError:
+                    q_index, o_index = -1, -1
+                updated = store.select_question(pending_id, q_index, o_index)
+                if updated is None:
+                    return {
+                        "ok": False,
+                        "toast": {"type": "error", "content": "选项无效或已过期"},
+                        "update": _card_for(existing),
+                    }
+                return {
+                    "ok": True,
+                    "toast": {"type": "info", "content": "已选择"},
+                    "update": _card_for(updated),
+                }
+
+            if existing.kind == "multi_question" and choice == "submit":
+                questions = list(existing.payload.get("questions") or [])
+                missing = []
+                for index, question in enumerate(questions, 1):
+                    if question.get("multi_select"):
+                        if not question.get("selected"):
+                            missing.append(index)
+                    elif question.get("selected") is None:
+                        missing.append(index)
+                if missing:
+                    labels = ", ".join(f"Q{index}" for index in missing)
+                    return {
+                        "ok": False,
+                        "toast": {
+                            "type": "error",
+                            "content": f"请回答所有问题：{labels}",
+                        },
+                        "update": multi_question_card(
+                            str(existing.payload.get("project") or "项目"),
+                            pending_id,
+                            questions,
+                            error=f"请回答所有问题：{labels}",
+                        ),
+                    }
+                answers = []
+                for question in questions:
+                    selected = question.get("selected")
+                    if isinstance(selected, int):
+                        selected = [selected]
+                    answers.append({"selected": selected or []})
+                answer = "multi_question:" + json.dumps(
+                    {"answers": answers}, ensure_ascii=False
+                )
+                pending = broker.resolve(pending_id, answer, operator)
+                if pending is not None:
+                    return {
+                        "ok": True,
+                        "toast": {"type": "success", "content": "已回答"},
+                        "update": _done_card_for(pending),
+                    }
+
             if existing.kind in {"multi", "multi_text"} and choice.startswith("toggle:"):
                 try:
                     index = int(choice.split(":", 1)[1])

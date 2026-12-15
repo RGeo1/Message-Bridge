@@ -76,6 +76,47 @@ def test_toggle_multi_select_then_submit(tmp_path: Path):
     assert store.toggle(pending.id, 0) is None
 
 
+def test_select_question_single_and_multi(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    questions = [
+        {
+            "question": "q1",
+            "options": ["A", "B"],
+            "multi_select": False,
+            "selected": None,
+        },
+        {
+            "question": "q2",
+            "options": ["X", "Y", "Z"],
+            "multi_select": True,
+            "selected": [],
+        },
+    ]
+    pending = store.create(
+        "multi_question",
+        "s1",
+        "c1",
+        {"questions": questions, "project": "demo"},
+        ttl_s=60,
+    )
+
+    updated = store.select_question(pending.id, 0, 1)
+    assert updated.payload["questions"][0]["selected"] == 1
+    updated = store.select_question(pending.id, 0, 0)
+    assert updated.payload["questions"][0]["selected"] == 0
+    updated = store.select_question(pending.id, 1, 0)
+    assert updated.payload["questions"][1]["selected"] == [0]
+    updated = store.select_question(pending.id, 1, 2)
+    assert updated.payload["questions"][1]["selected"] == [0, 2]
+    updated = store.select_question(pending.id, 1, 0)
+    assert updated.payload["questions"][1]["selected"] == [2]
+
+    assert store.select_question(pending.id, 5, 0) is None
+    assert store.select_question(pending.id, 0, 9) is None
+    assert store.claim(pending.id, "multi_question:{}", "ou_1") is not None
+    assert store.select_question(pending.id, 0, 0) is None
+
+
 def test_broker_resolves_from_another_thread(tmp_path: Path):
     async def scenario() -> None:
         store = PendingStore(tmp_path / "pending.json")

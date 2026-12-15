@@ -285,6 +285,63 @@ def multi_text_card(
     return _raw_card(f"多选或输入 · {project_name}", "blue", elements)
 
 
+def multi_question_card(
+    project_name: str,
+    pending_id: str,
+    questions: list[dict[str, Any]],
+    error: str = "",
+) -> dict[str, Any]:
+    intro = f"**共 {len(questions)} 个问题**，答完后点「提交」。"
+    if error:
+        intro += f"\n\n**{error}**"
+    elements: list[dict[str, Any]] = [{"tag": "markdown", "content": intro}]
+
+    for q_index, question in enumerate(questions):
+        options = list(question.get("options") or [])
+        multi = bool(question.get("multi_select"))
+        selected = question.get("selected")
+        if multi:
+            selected_set = set(selected or [])
+        elif isinstance(selected, int):
+            selected_set = {selected}
+        else:
+            selected_set = set()
+
+        safe_question, _ = redact_text(str(question.get("question") or ""), 300)
+        lines = [f"**Q{q_index + 1}. {safe_question}**"]
+        for o_index, option in enumerate(options):
+            safe_option, _ = redact_text(str(option), 100)
+            mark = "✓" if o_index in selected_set else "○"
+            lines.append(f"{mark} {safe_option}")
+        elements.append({"tag": "markdown", "content": "\n".join(lines)})
+
+        buttons = []
+        for o_index, option in enumerate(options):
+            mark = "✓ " if o_index in selected_set else "○ "
+            choice = f"{'toggle' if multi else 'pick'}:{q_index}:{o_index}"
+            buttons.append(
+                _button(
+                    mark + str(option),
+                    choice,
+                    pending_id,
+                    "primary" if o_index in selected_set else "default",
+                )
+            )
+        for row in _chunk(buttons, BUTTONS_PER_ROW):
+            elements.append({"tag": "action", "actions": row})
+
+    elements.append(
+        {
+            "tag": "action",
+            "actions": [
+                _button("提交", "submit", pending_id, "primary"),
+                _button("取消回答", "cancel", pending_id, "danger"),
+            ],
+        }
+    )
+    return _raw_card(f"多问题 · {project_name}", "blue", elements)
+
+
 def text_card(
     project_name: str,
     pending_id: str,

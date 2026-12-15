@@ -1,5 +1,6 @@
 from bridge.router import (
     multi_card,
+    multi_question_card,
     permission_card,
     plan_card,
     question_card,
@@ -43,6 +44,23 @@ def test_multi_card_marks_selected_and_has_submit():
     assert {"pending_id": "pid4", "choice": "submit"} in values
     body = card["elements"][0]["content"]
     assert "○ A" in body and "✓ B" in body
+
+
+def test_multi_question_card_has_per_question_choices():
+    card = multi_question_card(
+        "demo",
+        "pid6",
+        [
+            {"question": "方案？", "options": ["A", "B"], "multi_select": False, "selected": 1},
+            {"question": "模块？", "options": ["X", "Y"], "multi_select": True, "selected": [0]},
+        ],
+    )
+    values = _values(card)
+    assert {"pending_id": "pid6", "choice": "pick:0:0"} in values
+    assert {"pending_id": "pid6", "choice": "pick:0:1"} in values
+    assert {"pending_id": "pid6", "choice": "toggle:1:0"} in values
+    assert {"pending_id": "pid6", "choice": "toggle:1:1"} in values
+    assert {"pending_id": "pid6", "choice": "submit"} in values
 
 
 def test_text_card_has_input_and_submit():

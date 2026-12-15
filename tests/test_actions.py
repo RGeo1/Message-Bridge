@@ -346,6 +346,75 @@ def test_multi_text_empty_submit_is_rejected(tmp_path: Path):
     assert "至少选择一个或输入内容" in result["update"]["elements"][0]["content"]
 
 
+def _multi_question_pending(store: PendingStore):
+    return store.create(
+        "multi_question",
+        "s1",
+        "c1",
+        {
+            "project": "demo",
+            "questions": [
+                {
+                    "question": "方案？",
+                    "options": ["A", "B"],
+                    "multi_select": False,
+                    "selected": None,
+                },
+                {
+                    "question": "模块？",
+                    "options": ["X", "Y"],
+                    "multi_select": True,
+                    "selected": [],
+                },
+            ],
+        },
+        ttl_s=60,
+    )
+
+
+def test_multi_question_pick_toggle_then_submit(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = _multi_question_pending(store)
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    picked = handler(
+        {"pending_id": pending.id, "choice": "pick:0:1"}, "ou_ok", "e1", "c", "m"
+    )
+    assert picked["ok"] is True
+    assert store.get(pending.id).status == "open"
+    assert store.get(pending.id).payload["questions"][0]["selected"] == 1
+
+    handler({"pending_id": pending.id, "choice": "toggle:1:0"}, "ou_ok", "e2", "c", "m")
+    handler({"pending_id": pending.id, "choice": "toggle:1:1"}, "ou_ok", "e3", "c", "m")
+    assert store.get(pending.id).payload["questions"][1]["selected"] == [0, 1]
+
+    submitted = handler(
+        {"pending_id": pending.id, "choice": "submit"}, "ou_ok", "e4", "c", "m"
+    )
+    assert submitted["ok"] is True
+    assert store.get(pending.id).status == "claimed"
+    content = submitted["update"]["elements"][0]["content"]
+    assert "B" in content and "X" in content and "Y" in content
+
+
+def test_multi_question_submit_requires_all_answers(tmp_path: Path):
+    store = PendingStore(tmp_path / "pending.json")
+    pending = _multi_question_pending(store)
+    handler = make_action_handler(
+        _config(tmp_path), PendingBroker(store), store, EventDeduper(tmp_path / "d.json")
+    )
+
+    result = handler(
+        {"pending_id": pending.id, "choice": "submit"}, "ou_ok", "e1", "c", "m"
+    )
+
+    assert result["ok"] is False
+    assert store.get(pending.id).status == "open"
+    assert "请回答所有问题" in result["update"]["elements"][0]["content"]
+
+
 def test_tool_result_keeps_the_users_exact_answer():
     value = "token=" + "abc" + "-123"
     result = _tool_text(value)
