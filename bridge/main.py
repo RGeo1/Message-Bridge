@@ -23,6 +23,7 @@ from .idempotency import EventDeduper
 from .message_handler import make_bot_added_handler, make_message_handler
 from .onboarding import OnboardingScanner, OnboardingState
 from .progress import ProgressController
+from .setup import SetupState
 from .redact import redact_text
 from .router import (
     done_card,
@@ -293,6 +294,7 @@ def make_action_handler(
     progress: ProgressController | None = None,
     manager_holder: dict[str, Any] | None = None,
     transport_holder: dict[str, Any] | None = None,
+    setup: Any = None,
 ):
     def handle(
         value: dict[str, Any],
@@ -312,13 +314,18 @@ def make_action_handler(
             except Exception:
                 pass
         if operator not in config.allowed_open_ids:
-            return {
-                "ok": False,
-                "toast": {
-                    "type": "error",
-                    "content": f"操作人不在白名单（open_id: {operator or '未知'}）",
-                },
-            }
+            if setup is not None and setup.claim_operator(operator):
+                config.add_operator(operator)
+            else:
+                return {
+                    "ok": False,
+                    "toast": {
+                        "type": "error",
+                        "content": f"操作人不在白名单（open_id: {operator or '未知'}）",
+                    },
+                }
+        elif setup is not None and setup.is_active():
+            setup.claim_operator(operator)
         if progress is not None:
             progress.note_interaction()
 
@@ -365,6 +372,11 @@ def make_action_handler(
                     "toast": {"type": "error", "content": "初始化失败"},
                     "update": setup_card(str(exc)),
                 }
+            if setup is not None and setup.note_binding(chat_id, project):
+                print(
+                    f"[bridge] setup complete chat={chat_id} project={project}",
+                    flush=True,
+                )
             return {
                 "ok": True,
                 "toast": {"type": "success", "content": "初始化完成"},
@@ -743,6 +755,7 @@ def _make_transport(
     deduper: EventDeduper,
     progress: ProgressController | None = None,
     manager_holder: dict[str, Any] | None = None,
+    setup: Any = None,
 ) -> FeishuTransport:
     holder: dict[str, FeishuTransport] = {}
 
@@ -768,6 +781,7 @@ def _make_transport(
         progress=progress,
         manager_holder=manager_holder,
         transport_holder=holder,
+        setup=setup,
     )
     transport = FeishuTransport(config, handler)
     holder["transport"] = transport
@@ -840,6 +854,41 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_setup(args: argparse.Namespace) -> int:
+    config = load_config(Path.cwd())
+    if not config.app_id or not config.app_secret:
+        print("缺少飞书凭证，无法启动配置模式。", file=sys.stderr)
+        print(f"请创建 {config.state_dir / '.env'} 并写入：", file=sys.stderr)
+        print("  FEISHU_APP_ID=cli_xxxxxxxx", file=sys.stderr)
+        print("  FEISHU_APP_SECRET=xxxxxxxx", file=sys.stderr)
+        print("（也可以使用同名环境变量。）", file=sys.stderr)
+        return 1
+
+    setup = SetupState(config.state_dir / "setup-state.json")
+    setup.start(getattr(args, "ttl", 900))
+    print("配置模式已开启（15 分钟内有效）。", flush=True)
+    print("1. 把机器人拉进项目群", flush=True)
+    print("2. @机器人 发送项目目录绝对路径（或提交初始化卡）", flush=True)
+    print("首个发送者会自动加入白名单；绑定完成后自动结束配置模式。", flush=True)
+
+    status, _ = control_request(
+        config.state_dir, "GET", "/health", timeout=1.0
+    )
+    if status == 200:
+        print("bridge serve 已在运行，无需重启。", flush=True)
+        return 0
+
+    print("启动 bridge serve…", flush=True)
+    return cmd_serve(argparse.Namespace(port=getattr(args, "port", 8765)))
+
+
+def cmd_setup_status(args: argparse.Namespace) -> int:
+    config = load_config(Path.cwd())
+    data = SetupState(config.state_dir / "setup-state.json").describe()
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     config = load_config(Path.cwd())
     config.require_feishu()
@@ -851,6 +900,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     deduper = EventDeduper(config.state_dir / "event-dedupe.json")
     broker = PendingBroker(store)
     progress = ProgressController(config)
+    setup = SetupState(config.state_dir / "setup-state.json")
     manager_holder: dict[str, Any] = {}
     transport = _make_transport(
         config,
@@ -859,6 +909,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         deduper,
         progress=progress,
         manager_holder=manager_holder,
+        setup=setup,
     )
     progress.attach(transport)
     manager = SessionManager(config, transport, store, broker, progress=progress)
@@ -871,9 +922,10 @@ def cmd_serve(args: argparse.Namespace) -> int:
         deduper,
         progress=progress,
         onboarding=onboarding,
+        setup=setup,
     )
     transport.on_bot_added = make_bot_added_handler(
-        config, transport, onboarding=onboarding
+        config, transport, onboarding=onboarding, setup=setup
     )
     scanner = (
         OnboardingScanner(
@@ -1072,6 +1124,14 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="常驻：一个飞书连接，托管多个 Claude 会话")
     serve.add_argument("--port", type=int, default=8765, help="控制端口（仅 loopback）")
     serve.set_defaults(func=cmd_serve)
+
+    setup = sub.add_parser("setup", help="一条命令进入配置模式（自动白名单 + 群绑定）")
+    setup.add_argument("--ttl", type=int, default=900, help="配置模式有效期（秒）")
+    setup.add_argument("--port", type=int, default=8765, help="控制端口（仅 loopback）")
+    setup.set_defaults(func=cmd_setup)
+
+    setup_status = sub.add_parser("setup-status", help="查看配置模式状态")
+    setup_status.set_defaults(func=cmd_setup_status)
 
     start = sub.add_parser("start", help="向 serve 提交一个新的 Claude 会话")
     start.add_argument("--project", default=".", help="项目根目录")

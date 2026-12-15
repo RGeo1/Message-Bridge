@@ -11,6 +11,10 @@ All notable changes to this project are documented here.
 - An empty operator whitelist no longer blocks `serve`; it warns and rejects all
   actions until an `open_id` is added. Unauthorized messages/actions now reveal
   the sender's `open_id` so the first user can bootstrap the whitelist.
+- One-command setup: `feishu-bridge setup` (and a Claude Code `/feishu-setup`
+  command) starts a 15-minute setup mode. The first @bot sender is added to the
+  whitelist automatically, and the first project binding completes setup. The
+  process keeps serving afterwards; `setup-status` reports progress.
 
 ## [0.3.0] — 2026-12-16
 

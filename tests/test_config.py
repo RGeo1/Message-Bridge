@@ -163,6 +163,31 @@ def test_progress_config_parsing(tmp_path: Path, monkeypatch):
     assert config.progress_max_gap_s == 120
 
 
+def test_add_operator_persists(tmp_path: Path, monkeypatch):
+    state, config = _load_state_config(tmp_path, monkeypatch)
+
+    config.add_operator("ou_new")
+
+    assert "ou_new" in config.allowed_open_ids
+    assert (state / "operators.json").is_file()
+    reloaded = config_module.load_config(tmp_path / "demo")
+    assert "ou_new" in reloaded.allowed_open_ids
+
+
+def test_dynamic_operators_merge_with_config_whitelist(tmp_path: Path, monkeypatch):
+    state, _ = _load_state_config(tmp_path, monkeypatch)
+    (state / "config.toml").write_text(
+        'allowed_open_ids = ["ou_config"]\n', encoding="utf-8"
+    )
+    (state / "operators.json").write_text(
+        json.dumps({"allowed_open_ids": ["ou_dynamic"]}), encoding="utf-8"
+    )
+
+    config = config_module.load_config(tmp_path / "demo")
+
+    assert config.allowed_open_ids == {"ou_config", "ou_dynamic"}
+
+
 def test_onboarding_config_parsing(tmp_path: Path, monkeypatch):
     state = tmp_path / "state"
     state.mkdir()

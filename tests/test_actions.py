@@ -6,6 +6,7 @@ from bridge.config import Config
 from bridge.idempotency import EventDeduper
 from bridge.main import make_action_handler
 from bridge.sessions import PendingBroker, PendingStore
+from bridge.setup import SetupState
 
 
 def _walk(elements):
@@ -79,6 +80,44 @@ def test_whitelist_rejects_unknown_operator(tmp_path: Path):
     assert store.get(pending.id).status == "open"
 
 
+def test_setup_form_bootstraps_operator(tmp_path: Path):
+    project = tmp_path / "demo"
+    project.mkdir()
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={},
+        allowed_open_ids=set(),
+        bindings_path=tmp_path / "bindings.json",
+        operators_path=tmp_path / "operators.json",
+    )
+    setup = SetupState(tmp_path / "setup-state.json")
+    setup.start(ttl_s=60)
+    store = PendingStore(tmp_path / "pending.json")
+    handler = make_action_handler(
+        config,
+        PendingBroker(store),
+        store,
+        EventDeduper(tmp_path / "dedupe.json"),
+        setup=setup,
+    )
+
+    result = handler(
+        {},
+        "ou_first",
+        "event-1",
+        "oc_1",
+        "msg",
+        {"form_value": {"project_dir": str(project)}},
+    )
+
+    assert result["ok"] is True
+    assert "ou_first" in config.allowed_open_ids
+    assert config.project_for_chat("oc_1") == str(project.resolve())
+    assert not setup.is_active()
+
+
 def test_setup_form_binds_project(tmp_path: Path):
     project = tmp_path / "demo"
     project.mkdir()
@@ -90,12 +129,15 @@ def test_setup_form_binds_project(tmp_path: Path):
         allowed_open_ids={"ou_ok"},
         bindings_path=tmp_path / "bindings.json",
     )
+    setup = SetupState(tmp_path / "setup-state.json")
+    setup.start(ttl_s=60)
     store = PendingStore(tmp_path / "pending.json")
     handler = make_action_handler(
         config,
         PendingBroker(store),
         store,
         EventDeduper(tmp_path / "dedupe.json"),
+        setup=setup,
     )
 
     result = handler(
@@ -110,6 +152,7 @@ def test_setup_form_binds_project(tmp_path: Path):
     assert result["ok"] is True
     assert result["update"]["header"]["title"]["content"] == "初始化完成"
     assert config.project_for_chat("oc_1") == str(project.resolve())
+    assert not setup.is_active()
 
 
 def test_setup_form_reports_invalid_path(tmp_path: Path):
