@@ -34,6 +34,19 @@ def test_setup_lifecycle(tmp_path: Path):
     assert info["project"] == "E:\\demo"
 
 
+def test_external_setup_file_is_picked_up(tmp_path: Path):
+    path = tmp_path / "setup-state.json"
+    resident = SetupState(path)
+    assert not resident.is_active()
+
+    # Simulate `feishu-bridge setup` running in another process.
+    separate = SetupState(path)
+    separate.start(ttl_s=60)
+
+    assert resident.is_active()
+    assert resident.claim_operator("ou_1")
+
+
 def test_setup_expires(tmp_path: Path):
     clock = Clock()
     state = SetupState(tmp_path / "setup-state.json", clock=clock)

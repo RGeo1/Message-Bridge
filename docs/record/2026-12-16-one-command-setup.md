@@ -1,8 +1,9 @@
 # 一条命令配置：`feishu-bridge setup` + Claude Code `/feishu-setup`
 
 - 日期：2026-12-16
-- 结论：**实现完成，184 tests；真实群 E2E 待完成**
+- 结论：**PASS，真实群 E2E 完成**
 - 分支：`feat/one-command-setup`
+- 测试：185 passed
 
 ## 目标
 
@@ -38,9 +39,14 @@
 
 ## 验证
 
-- `pytest -q` → 184 passed（新增 setup 生命周期、operator 持久化、bootstrap、绑定完成）
-- 已手工验证：`feishu-bridge setup` 在 serve 运行时开启配置模式，`setup-status` 输出 active 状态
-- **待真实群 E2E**：新建群 → 拉机器人 → @bot 发目录 → 自动白名单/绑定 → setup-status 完成
+- `pytest -q` → 185 passed（新增 setup 生命周期、operator 持久化、bootstrap、绑定完成、跨进程状态刷新）
+- 真实群 E2E：
+  - 新群绑定 `E:\项目\Python项目\feishu-setup-test` 成功，`/run` 正常
+  - 在已绑定群执行 `/rebind` 触发 `note_binding`
+  - `setup-status` 变为 `active:false`，记录 `operator_open_id`、`chat_id`、`project`
+- 修复的两个真实问题：
+  - 已在运行的 serve 不重新读取外部写入的 `setup-state.json` → 每次检查时刷新
+  - serve 未运行时 `setup` 因缺少 `control.json` 直接退出 → 捕获并继续启动 serve
 
 ## 安全
 

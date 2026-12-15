@@ -20,9 +20,9 @@
 
 **新用户文档（2026-12-16，PR #14）**：README 增加飞书应用创建、凭证、`open_id` 发现、群内初始化、命令快速开始；白名单为空不再阻止启动，未授权回复会带 `open_id`。
 
-**一条命令配置（2026-12-16，分支 `feat/one-command-setup`）**：`feishu-bridge setup` / Claude Code `/feishu-setup` 开启 15 分钟配置模式；首个 @bot 发送者自动加入白名单，首次绑定完成即结束配置并继续 serve；`setup-status` 可查进度。184 tests。
+**一条命令配置（2026-12-16，分支 `feat/one-command-setup`，E2E PASS）**：`feishu-bridge setup` / Claude Code `/feishu-setup` 开启 15 分钟配置模式；首个 @bot 发送者自动加入白名单，首次绑定完成即结束配置并继续 serve；`setup-status` 可查进度。真实群绑定/`/rebind` 已验证。185 tests。
 
-**下一步：一条命令配置真实 E2E → 合并；之后按需 0.4.0 多 IM / 0.5.0 多 agent**。详见 `docs/PLAND.md` 4.1。
+**下一步：合并配置分支；之后按需 0.4.0 多 IM / 0.5.0 多 agent**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
 

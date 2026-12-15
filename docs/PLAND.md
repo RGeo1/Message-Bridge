@@ -73,7 +73,7 @@
 | 分支 / HEAD | `feat/one-command-setup`（基于 `main` @ `5e0c65e`） |
 | 远程 | `origin/main` 同步；`v0.3.0` 已推送 |
 | CI | main green（PR #13）；配置分支未跑 |
-| 本地测试 | 184 passed |
+| 本地测试 | 185 passed |
 | 工作区 | 一条命令配置代码/文档更新，待提交 |
 | 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C）、#9（Card 2.0）、#10（0.2.0 发版）、#11（帮助卡）、#12（群内初始化）、#13（0.3.0 分发） |
 | 运行形态 | `bridge serve` 常驻 + Card 2.0 卡片 + 群内初始化 + 群 @机器人 命令 + 自适应进度 + 单会话停止 |
@@ -82,9 +82,9 @@
 ### 4.1 恢复上下文（重置会话后从这里开始）
 
 - **0.3.0 已发布**：PR #13 合并（`e61e490`），tag `v0.3.0`，GitHub Release 含 wheel/sdist。
-- 新用户快速开始已合并（PR #14）；一条命令配置（`feishu-bridge setup` + `/feishu-setup`）已完成，待验证/合并。
-- 测试基线：`pytest -q` → 184 passed；CI 同时跑 build job。
-- 配置模式：15 分钟、单操作人、首个 @bot 发送者自动加入白名单，首个绑定完成后结束。
+- 新用户快速开始已合并（PR #14）；一条命令配置（`feishu-bridge setup` + `/feishu-setup`）已完成并通过真实群 E2E，待合并。
+- 测试基线：`pytest -q` → 185 passed；CI 同时跑 build job。
+- 配置模式：15 分钟、单操作人、首个 @bot 发送者自动加入白名单，首个绑定完成后结束；跨进程状态已修复。
 - **下一步（按需）**：0.4.0 多 IM（ChannelAdapter）或 0.5.0 多 agent；无紧急任务。
 - 安装：GitHub Release 的 `feishu_develop_bridge-0.3.0-py3-none-any.whl`，需要 Python 3.14+。
 - 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。
@@ -128,7 +128,7 @@
 | 2026-12-16 | 群内初始化 | 发目录即绑定、初始化卡、扫描兜底、旧群失效自动解绑 | PASS，PR #12（173 tests） | `2026-12-16-in-chat-onboarding.md` |
 | 2026-12-16 | 0.3.0 分发 | wheel/sdist、干净 venv 安装、CI build、autostart wheel 修复 | PASS，PR #13 + `v0.3.0` Release | `2026-12-16-0.3.0-release.md` |
 | 2026-12-16 | 新用户文档 | 飞书应用/凭证/open_id/群初始化/命令快速开始 | PASS，PR #14 | README「新用户快速开始」 |
-| 2026-12-16 | 一条命令配置 | `feishu-bridge setup` + `/feishu-setup`，自动白名单与绑定 | 实现完成待 E2E（184 tests） | `docs/record/2026-12-16-one-command-setup.md` |
+| 2026-12-16 | 一条命令配置 | `feishu-bridge setup` + `/feishu-setup`，自动白名单与绑定 | PASS，真实群 E2E（185 tests） | `docs/record/2026-12-16-one-command-setup.md` |
 
 ---
 

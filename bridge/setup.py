@@ -48,6 +48,10 @@ class SetupState:
         if isinstance(data, dict):
             self._data.update(data)
 
+    def _refresh(self) -> None:
+        """Re-read the file; `feishu-bridge setup` may run in another process."""
+        self._load()
+
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(self.path.name + ".tmp")
@@ -72,6 +76,7 @@ class SetupState:
 
     def is_active(self) -> bool:
         with self._lock:
+            self._refresh()
             if not self._data.get("active"):
                 return False
             if self.clock() > float(self._data.get("expires_at") or 0):
@@ -87,6 +92,7 @@ class SetupState:
         if not self.is_active():
             return False
         with self._lock:
+            self._refresh()
             current = str(self._data.get("operator_open_id") or "")
             if current and current != operator:
                 return False
@@ -97,6 +103,7 @@ class SetupState:
     def note_binding(self, chat_id: str, project: str) -> bool:
         """Record the first binding; return True when setup is complete."""
         with self._lock:
+            self._refresh()
             if not self._data.get("active"):
                 return False
             if not self._data.get("operator_open_id"):
@@ -114,6 +121,7 @@ class SetupState:
 
     def describe(self) -> dict[str, Any]:
         with self._lock:
+            self._refresh()
             data = dict(self._data)
         data["active"] = self.is_active()
         return data

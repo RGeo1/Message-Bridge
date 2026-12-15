@@ -871,9 +871,12 @@ def cmd_setup(args: argparse.Namespace) -> int:
     print("2. @机器人 发送项目目录绝对路径（或提交初始化卡）", flush=True)
     print("首个发送者会自动加入白名单；绑定完成后自动结束配置模式。", flush=True)
 
-    status, _ = control_request(
-        config.state_dir, "GET", "/health", timeout=1.0
-    )
+    try:
+        status, _ = control_request(
+            config.state_dir, "GET", "/health", timeout=1.0
+        )
+    except SystemExit:
+        status = 0
     if status == 200:
         print("bridge serve 已在运行，无需重启。", flush=True)
         return 0
