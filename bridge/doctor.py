@@ -118,12 +118,17 @@ def collect_checks(
     )
 
     operators = len(config.allowed_open_ids)
+    if operators:
+        whitelist_state = OK
+        whitelist_detail = f"{operators} 个 open_id"
+    elif mode == "remote":
+        whitelist_state = FAIL
+        whitelist_detail = "白名单为空：远程模式下所有消息和卡片操作都会被拒绝"
+    else:
+        whitelist_state = WARN
+        whitelist_detail = "白名单为空，所有操作会被拒绝"
     report.checks.append(
-        Check(
-            "白名单",
-            OK if operators else WARN,
-            f"{operators} 个 open_id" if operators else "白名单为空，所有操作会被拒绝",
-        )
+        Check("白名单", whitelist_state, whitelist_detail)
     )
 
     chat_id = config.explicit_chat_id_for(target)
@@ -199,7 +204,7 @@ def collect_checks(
         )
 
     if probed_autostart and not autostart_mod.available():
-        autostart_detail = "仅支持 Windows，当前平台不可用"
+        autostart_detail = "此环境不支持开机自启（仅 Windows）"
         autostart_status_value = WARN
     elif autostart_enabled:
         autostart_detail = "已开启（仅登录时启动，运行中崩溃不会自愈）"

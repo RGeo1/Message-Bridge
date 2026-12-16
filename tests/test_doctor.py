@@ -61,6 +61,39 @@ def test_remote_ready_is_all_green(tmp_path: Path):
     assert statuses["原生弹窗"] == OK
 
 
+def test_empty_whitelist_fails_in_remote_mode(tmp_path: Path):
+    project = _project(tmp_path)
+    config = _config(tmp_path / "state", project, allowed_open_ids=set())
+
+    report = collect_checks(
+        config,
+        project,
+        health=True,
+        mode="remote",
+        hook_projects=[str(project)],
+        autostart_enabled=True,
+    )
+
+    assert _statuses(report)["白名单"] == FAIL
+    assert report.exit_code == 1
+
+
+def test_empty_whitelist_warns_in_local_mode(tmp_path: Path):
+    project = _project(tmp_path)
+    config = _config(tmp_path / "state", project, allowed_open_ids=set())
+
+    report = collect_checks(
+        config,
+        project,
+        health=True,
+        mode="local",
+        autostart_enabled=True,
+    )
+
+    assert _statuses(report)["白名单"] == WARN
+    assert report.exit_code == 0
+
+
 def test_missing_credentials_fails(tmp_path: Path):
     project = _project(tmp_path)
     config = _config(tmp_path / "state", project, app_id="")
@@ -194,7 +227,7 @@ def test_probe_reports_unsupported_platform(tmp_path: Path, monkeypatch):
         check for check in report.checks if check.name == "autostart"
     )
     assert autostart_check.status == WARN
-    assert "仅支持 Windows" in autostart_check.detail
+    assert "仅 Windows" in autostart_check.detail
 
 
 def test_autostart_off_warns(tmp_path: Path):
