@@ -1,8 +1,9 @@
 # 一条命令安装 + 交互式初始化
 
 - 日期：2026-12-16
-- 结论：**实现完成，200 tests**
-- 分支：`feat/remote-command`
+- 结论：**PASS，PR #18 已合并**
+- 分支：`feat/remote-command` → PR #18 → main `0850573`
+- 测试：200 passed
 
 ## 流程
 
