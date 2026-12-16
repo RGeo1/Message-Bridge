@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：**0.4.0 已发布**：本地 Claude Code 会话接入（hooks + MCP、local/remote 模式）、`remote on/off` 一条命令切换、`install.ps1` + `feishu-bridge init` 交互式安装。包含手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。221 tests。下一步按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
+**状态**：**0.4.0 已发布**：本地 Claude Code 会话接入（hooks + MCP、local/remote 模式）、`remote on/off` 一条命令切换、`install.ps1` + `feishu-bridge init` 交互式安装。包含手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。224 tests。下一步按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
 
 ## 目标
 
@@ -464,7 +464,7 @@ chat_id = "oc_xxxxxxxx"
 ## 开发
 
 - 安装：见「安装 → 方式二：仓库 editable（开发）」。
-- 测试：`.venv\Scripts\python.exe -m pytest -q`（当前基线 221 passed）。
+- 测试：`.venv\Scripts\python.exe -m pytest -q`（当前基线 224 passed）。
 - 打包：`python -m build`；CI 在 PR 上跑 pytest 与 build 两个 job。
 - 文档：阶段推进、发版或 PR 合并后更新 `docs/PLAND.md`，并在 `docs/record/` 补一份记录。
 - 版本单一来源：`bridge/__init__.py` 的 `__version__`。

@@ -34,7 +34,7 @@
 
 本地：
 
-- `pytest -q` → **221 passed**（新增 serve_status 6、doctor 12、serve_utils 2、autostart 1；评审后补 3 个用例）。
+- `pytest -q` → **224 passed**（新增 serve_status 6、doctor 14、serve_utils 2、autostart 1；评审与 QA 后补 5 个用例）。
 - 真实环境：
   - `doctor` 全绿（autostart 一项警告，符合预期）。
   - 停止旧 serve → `remote on` 启动新 serve → `serve-status.json` 写入 pid。
