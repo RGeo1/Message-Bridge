@@ -24,9 +24,9 @@
 
 **0.3.1 已发布（2026-12-16，PR #16，tag `v0.3.1`）**：wheel/sdist 包含一条命令配置；185 tests。
 
-**本地 Claude Code 会话接入（2026-12-16，分支 `feat/local-session-modes`，E2E PASS）**：`hooks install` + `mcp`；`mode local` 原生弹窗、不发飞书；`mode remote` 权限/问题/进度走飞书，严格远程禁用原生 AskUserQuestion（切换需重启/continue）。原生 plan 弹窗无法远程，用 MCP“批准/修改”或 `/run`。194 tests。
+**本地 Claude Code 会话接入已完成并合并（2026-12-16，PR #17，E2E PASS）**：`hooks install` + `mcp`；`mode local` 原生弹窗、不发飞书；`mode remote` 权限/问题/进度走飞书，严格远程禁用原生 AskUserQuestion（切换需重启/continue）。原生 plan 弹窗无法远程，用 MCP“批准/修改”或 `/run`。196 tests。
 
-**下一步：合并本地会话分支；之后按需 0.4.0 多 IM / 0.5.0 多 agent**。详见 `docs/PLAND.md` 4.1。
+**下一步：发布包含本地会话接入的新版本；之后按需 0.4.0 多 IM / 0.5.0 多 agent**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
 

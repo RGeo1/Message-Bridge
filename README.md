@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：**0.3.1 已发布**（2026-12-16）：wheel/sdist 已包含**一条命令配置**（`feishu-bridge setup` / Claude Code `/feishu-setup`）。同时包含手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡与群内初始化。185 tests。下一步按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
+**状态**：0.3.1 已发布；main 已合并**本地 Claude Code 会话接入**（hooks + MCP、local/remote 模式，Unreleased）。包含手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。196 tests。下一步发布新版本或按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
 
 ## 目标
 
