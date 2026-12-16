@@ -220,6 +220,12 @@ python -m venv .venv
 feishu-bridge setup
 feishu-bridge setup-status
 
+# 本地 Claude Code 会话接入（远程 HITL）
+feishu-bridge hooks install --project "E:\项目\Python项目\我的项目"
+feishu-bridge mode remote   # 离开电脑前
+feishu-bridge mode local    # 回到电脑后
+feishu-bridge mode status
+
 # 常驻：一个飞书长连接，托管多个 Claude 会话
 feishu-bridge serve
 
@@ -278,6 +284,45 @@ feishu-bridge autostart off
 - `/help` 查看全部命令；`/help run`、`/help progress` 等查看单条命令的用法与示例。
 - 别名：`/?`、`/？`、`/菜单`、`/指令`、`/命令`、`/帮助`、`/h`；不带斜杠的“帮助/help/菜单”也可以。
 - 机器人被拉进群时（需在控制台订阅 `im.chat.member.bot.added_v1`）会自动发欢迎语 + 帮助卡；未配置项目时发配置指引。
+
+### 本地 Claude Code 会话接入（本地 / 远程模式）
+
+适合：你正在本地 Claude Code（PyCharm/终端）开发，临时离开（健身、会议）后仍想用飞书处理 HITL。
+
+**安装（每个项目一次）**
+
+```powershell
+feishu-bridge hooks install --project "E:\项目\Python项目\我的项目"
+```
+
+然后重启该项目里的 Claude Code 会话（hooks 在启动时加载）。安装会合并项目 `.claude/settings.json` 和 `.mcp.json`，自动备份；`feishu-bridge hooks uninstall --project <目录>` 可移除。
+
+**模式**
+
+```powershell
+feishu-bridge mode local|remote|status
+```
+
+| 模式 | 行为 |
+|---|---|
+| `local`（默认） | hooks 直接放行；原生权限/问题/计划弹窗；**不发飞书提醒** |
+| `remote` | 权限走飞书卡；问题走 `mcp__bridge__ask_user`（原生 AskUserQuestion 被禁用）；进度走飞书 |
+
+- 切到 `remote` 后需重启/`claude --continue` 本地 Claude Code 会话（AskUserQuestion 禁用是启动快照）；权限/进度 hook 即时生效。
+- `auto` / `bypassPermissions` / `dontAsk` 仍然尊重本地自动处理，不发权限卡；要远程权限确认请用 default/manual 模式。
+- **原生 plan 弹窗无法远程**：远程模式请用 MCP 问题卡“批准/修改”，或改用 `/run` 托管会话。
+- 远程模式暂不支持停止本地会话。
+
+**`/run` 与本地远程模式的区别**
+
+| | `/run`（bridge 托管） | 本地 Claude Code + remote |
+|---|---|---|
+| 会话归属 | bridge 进程 | 本地 Claude Code 进程 |
+| 本地 TUI | 无 | 有 |
+| 当前上下文 | 新会话 | 保持当前会话（重启后 `--continue`） |
+| 适合 | 人不在电脑前，从手机开新任务 | 正在本地开发，临时离开继续同一任务 |
+| 计划审批 | 飞书计划卡 | MCP“批准/修改”问题卡 |
+| 远程停止 | `/stop` | 暂不支持 |
 
 ### 进度推送（自适应）
 

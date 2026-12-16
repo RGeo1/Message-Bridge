@@ -72,6 +72,8 @@ class Config:
     progress_max_gap_s: float = 600.0
     onboarding_scan: bool = True
     onboarding_scan_interval_s: float = 30.0
+    hook_timeout_s: float = 1800.0
+    hook_respect_permission_mode: bool = True
     dynamic_projects: dict[str, str] = field(default_factory=dict)
     bindings_path: Path | None = None
     dynamic_operators: set[str] = field(default_factory=set)
@@ -85,6 +87,14 @@ class Config:
         return self.state_dir / CONFIG_FILE_NAME
 
     def chat_id_for(self, project: str | Path) -> str | None:
+        explicit = self.explicit_chat_id_for(project)
+        return explicit if explicit is not None else self.default_chat_id
+
+    def explicit_chat_id_for(self, project: str | Path) -> str | None:
+        """Return only an explicit project mapping, never default_chat_id.
+
+        Local hooks must not route an unbound project to the default group.
+        """
         target = normalize_project(project)
         for raw_path, chat_id in self.project_chats.items():
             try:
@@ -92,7 +102,7 @@ class Config:
                     return chat_id
             except (OSError, ValueError):
                 continue
-        return self.default_chat_id
+        return None
 
     def project_for_chat(self, chat_id: str) -> str | None:
         """Map an incoming message's chat back to its project root.
@@ -381,6 +391,10 @@ def load_config(project_dir: str | Path | None = None) -> Config:
         onboarding_scan=_bool(data.get("onboarding_scan"), True),
         onboarding_scan_interval_s=_progress_seconds(
             data.get("onboarding_scan_interval_s"), 30.0, 5.0
+        ),
+        hook_timeout_s=_progress_seconds(data.get("hook_timeout_s"), 1800.0, 60.0),
+        hook_respect_permission_mode=_bool(
+            data.get("hook_respect_permission_mode"), True
         ),
         dynamic_projects=dynamic_projects,
         bindings_path=bindings_path,

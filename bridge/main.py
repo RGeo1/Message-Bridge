@@ -15,10 +15,17 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .claude_host import ClaudeHost
-from .config import Config, load_config
+from .config import Config, default_state_dir, load_config
 from .control import ControlServer, request as control_request
 from .feishu import FeishuTransport
 from .help import binding_done_card, setup_card
+from .hooks_install import apply_mode as apply_hook_mode
+from .hooks_install import install as install_hooks
+from .hooks_install import list_projects as list_hook_projects
+from .hooks_install import status as hooks_status
+from .hooks_install import uninstall as uninstall_hooks
+from .hooks_service import HookService
+from .mode import load_mode, save_mode
 from .idempotency import EventDeduper
 from .message_handler import make_bot_added_handler, make_message_handler
 from .onboarding import OnboardingScanner, OnboardingState
@@ -854,6 +861,73 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_hook(args: argparse.Namespace) -> int:
+    from .hook import main as hook_main
+
+    return hook_main([str(args.event)])
+
+
+def cmd_mcp(_args: argparse.Namespace) -> int:
+    from .mcp_server import main as mcp_main
+
+    return mcp_main()
+
+
+def cmd_hooks(args: argparse.Namespace) -> int:
+    project = Path(args.project).expanduser().resolve()
+    if args.action == "install":
+        result = install_hooks(project)
+        config = load_config(project)
+        if not config.chat_id_for(project):
+            print(
+                "提示：该项目尚未绑定飞书群，hooks 已安装但远程功能会回退本地；"
+                "请先在群里完成初始化。",
+                file=sys.stderr,
+            )
+    elif args.action == "uninstall":
+        result = uninstall_hooks(project)
+    else:
+        result = hooks_status(project)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_mode(args: argparse.Namespace) -> int:
+    state = default_state_dir()
+    action = str(args.action)
+    if action == "status":
+        print(
+            json.dumps(
+                {
+                    "mode": load_mode(state),
+                    "projects": list_hook_projects(state),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    save_mode(state, action)
+    apply_hook_mode(state, action)
+    if action == "remote":
+        print("已切换到远程模式。", flush=True)
+        print(
+            "请重启本地 Claude Code 会话（可用 `claude --continue`）"
+            "以禁用原生 AskUserQuestion。",
+            flush=True,
+        )
+        print("权限/问题/进度将走飞书；计划审批使用飞书 MCP 问题卡。", flush=True)
+    else:
+        print("已切换到本地模式：hooks 立即停止发飞书，原生弹窗恢复。", flush=True)
+        print(
+            "若刚在远程模式，请重启/continue 本地 Claude Code 会话"
+            "以恢复原生 AskUserQuestion。",
+            flush=True,
+        )
+    return 0
+
+
 def cmd_setup(args: argparse.Namespace) -> int:
     config = load_config(Path.cwd())
     if not config.app_id or not config.app_secret:
@@ -940,6 +1014,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
         if config.onboarding_scan
         else None
     )
+    hook_service = HookService(
+        config, transport, store, broker, progress, loop=None
+    )
     control: ControlServer | None = None
 
     async def run() -> None:
@@ -948,6 +1025,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         stop_event = asyncio.Event()
         broker.bind_loop(loop)
         manager.bind_loop(loop)
+        hook_service.loop = loop
         transport.start()
         if scanner is not None:
             scanner.start()
@@ -957,6 +1035,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
             manager,
             port=args.port,
             on_shutdown=lambda: loop.call_soon_threadsafe(stop_event.set),
+            on_hook=hook_service.handle,
         )
         port = control.start()
         print(f"bridge serve 已启动")
@@ -1127,6 +1206,32 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="常驻：一个飞书连接，托管多个 Claude 会话")
     serve.add_argument("--port", type=int, default=8765, help="控制端口（仅 loopback）")
     serve.set_defaults(func=cmd_serve)
+
+    hook = sub.add_parser("hook", help="Claude Code hook 内部入口")
+    hook.add_argument(
+        "event",
+        choices=[
+            "pretooluse",
+            "posttooluse",
+            "posttoolusefailure",
+            "sessionstart",
+            "userpromptsubmit",
+            "stop",
+        ],
+    )
+    hook.set_defaults(func=cmd_hook)
+
+    mcp = sub.add_parser("mcp", help="stdio MCP server（本地会话 ask_user）")
+    mcp.set_defaults(func=cmd_mcp)
+
+    hooks = sub.add_parser("hooks", help="本地 Claude Code 会话接入：install/uninstall/status")
+    hooks.add_argument("action", choices=["install", "uninstall", "status"])
+    hooks.add_argument("--project", default=".", help="项目根目录")
+    hooks.set_defaults(func=cmd_hooks)
+
+    mode = sub.add_parser("mode", help="本地/远程模式：local / remote / status")
+    mode.add_argument("action", choices=["local", "remote", "status"])
+    mode.set_defaults(func=cmd_mode)
 
     setup = sub.add_parser("setup", help="一条命令进入配置模式（自动白名单 + 群绑定）")
     setup.add_argument("--ttl", type=int, default=900, help="配置模式有效期（秒）")

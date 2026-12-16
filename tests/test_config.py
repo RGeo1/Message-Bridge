@@ -188,6 +188,24 @@ def test_dynamic_operators_merge_with_config_whitelist(tmp_path: Path, monkeypat
     assert config.allowed_open_ids == {"ou_config", "ou_dynamic"}
 
 
+def test_hook_timeout_config_parsing(tmp_path: Path, monkeypatch):
+    state = tmp_path / "state"
+    state.mkdir()
+    monkeypatch.setattr(config_module, "default_state_dir", lambda: state)
+    monkeypatch.setenv("FEISHU_APP_ID", "cli_test")
+    monkeypatch.setenv("FEISHU_APP_SECRET", "secret_test")
+    monkeypatch.setenv("ALLOWED_OPEN_IDS", "ou_1")
+    (state / "config.toml").write_text(
+        "hook_timeout_s = 2400\nhook_respect_permission_mode = false\n",
+        encoding="utf-8",
+    )
+
+    config = config_module.load_config(tmp_path / "demo")
+
+    assert config.hook_timeout_s == 2400
+    assert config.hook_respect_permission_mode is False
+
+
 def test_onboarding_config_parsing(tmp_path: Path, monkeypatch):
     state = tmp_path / "state"
     state.mkdir()
@@ -259,6 +277,21 @@ def test_env_whitelist_is_used_when_config_has_none(tmp_path: Path, monkeypatch)
     config = config_module.load_config(tmp_path / "demo")
 
     assert config.allowed_open_ids == {"ou_env"}
+
+
+def test_explicit_chat_lookup_does_not_fall_back(tmp_path: Path):
+    project = tmp_path / "demo"
+    config = config_module.Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={str(project): "oc_demo"},
+        default_chat_id="oc_default",
+    )
+
+    assert config.explicit_chat_id_for(project) == "oc_demo"
+    assert config.explicit_chat_id_for(tmp_path / "other") is None
+    assert config.chat_id_for(tmp_path / "other") == "oc_default"
 
 
 def test_project_for_chat_reverse_lookup(tmp_path: Path):

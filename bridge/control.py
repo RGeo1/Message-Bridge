@@ -27,6 +27,7 @@ class BridgeHTTPServer(ThreadingHTTPServer):
     bridge_manager: SessionManager
     bridge_config: Config
     bridge_on_shutdown: Callable[[], None] | None
+    bridge_on_hook: Callable[[str, dict[str, Any]], dict[str, Any]] | None
 
 
 def control_path(state_dir: Path) -> Path:
@@ -69,6 +70,7 @@ class ControlServer:
         host: str = "127.0.0.1",
         port: int = 8765,
         on_shutdown: Callable[[], None] | None = None,
+        on_hook: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
     ):
         if host not in LOOPBACK_HOSTS:
             raise ValueError("control server 只能绑定 loopback")
@@ -79,6 +81,7 @@ class ControlServer:
         self.port = port
         self.token = secrets.token_hex(16)
         self.on_shutdown = on_shutdown
+        self.on_hook = on_hook
         self.httpd: BridgeHTTPServer | None = None
         self.thread: threading.Thread | None = None
 
@@ -89,6 +92,7 @@ class ControlServer:
         self.httpd.bridge_manager = self.manager
         self.httpd.bridge_config = self.config
         self.httpd.bridge_on_shutdown = self.on_shutdown
+        self.httpd.bridge_on_hook = self.on_hook
         self.port = int(self.httpd.server_address[1])
         _write_control(self.state_dir, self.port, self.token)
         self.thread = threading.Thread(
@@ -165,7 +169,7 @@ class ControlServer:
                     else:
                         threading.Thread(target=server.shutdown, daemon=True).start()
                     return
-                if self.path not in {"/sessions", "/stop"}:
+                if self.path not in {"/sessions", "/stop", "/hook"}:
                     self._send(404, {"error": "not found"})
                     return
                 try:
@@ -173,6 +177,22 @@ class ControlServer:
                     payload = json.loads(self.rfile.read(length) or b"{}")
                 except (ValueError, OSError):
                     self._send(400, {"error": "invalid json"})
+                    return
+                if self.path == "/hook":
+                    callback = server.bridge_on_hook
+                    if callback is None:
+                        self._send(503, {"error": "hook service unavailable"})
+                        return
+                    event = str(payload.get("event") or "")
+                    hook_payload = payload.get("payload")
+                    if not isinstance(hook_payload, dict):
+                        hook_payload = {}
+                    try:
+                        result = callback(event, hook_payload)
+                    except Exception as exc:
+                        self._send(500, {"error": str(exc)})
+                        return
+                    self._send(200, result)
                     return
                 if self.path == "/stop":
                     target = str(payload.get("id") or "").strip()
