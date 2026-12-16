@@ -5,7 +5,7 @@
 
 最后更新：2026-12-16
 当前版本：0.4.0（已发布，tag `v0.4.0`，GitHub Release 含 wheel/sdist）
-当前分支：`main` @ `ce55723`
+当前分支：`main` @ `9a89ec7`
 
 ---
 
@@ -70,12 +70,12 @@
 | 项 | 值 |
 |---|---|
 | 当前版本 | 0.4.0（已发布；tag `v0.4.0`） |
-| 分支 / HEAD | `main` @ `ce55723` |
+| 分支 / HEAD | `main` @ `9a89ec7` |
 | 远程 | `origin/main` 同步；`v0.4.0` 已推送 |
 | CI | green（PR #19：pytest 200 tests 43s + build 39s） |
 | 本地测试 | 200 passed |
-| 工作区 | 同步状态文档更新，待提交 |
-| 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C）、#9（Card 2.0）、#10（0.2.0 发版）、#11（帮助卡）、#12（群内初始化）、#13（0.3.0 分发）、#14（新用户文档）、#15（一条命令配置）、#16（0.3.1 发版）、#17（本地会话接入）、#18（一条命令安装/切换） |
+| 工作区 | 干净；README / PLAND 已同步到 0.4.0 状态 |
+| 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C）、#9（Card 2.0）、#10（0.2.0 发版）、#11（帮助卡）、#12（群内初始化）、#13（0.3.0 分发）、#14（新用户文档）、#15（一条命令配置）、#16（0.3.1 发版）、#17（本地会话接入）、#18（一条命令安装/切换）、#19（0.4.0 发版） |
 | 运行形态 | `bridge serve` + Card 2.0 + 群内初始化 + 本地会话 local/remote 模式 + 一条命令安装/切换 + 自适应进度 |
 | 当前阶段 | 0.4.0 已发布（本地会话接入 + 一条命令安装/切换）；之后按需 0.5.0 多 IM |
 
@@ -91,7 +91,7 @@
 - 配置模式：15 分钟、单操作人、首个 @bot 发送者自动加入白名单，首个绑定完成后结束；跨进程状态已修复。
 - **0.4.0 已发布**：PR #19 合并（`ce55723`），tag `v0.4.0`，GitHub Release 含 wheel/sdist。
 - **下一步（按需）**：0.5.0 多 IM / 0.6.0 多 agent；无紧急任务。
-- 安装：GitHub Release 的 `feishu_develop_bridge-0.3.1-py3-none-any.whl`，需要 Python 3.14+。
+- 安装：GitHub Release 的 `feishu_develop_bridge-0.4.0-py3-none-any.whl`，需要 Python 3.14+。
 - 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。
 - Phase B 关键文件：`bridge/progress.py`（自适应与偏好）、`bridge/activity.py`（本机空闲）、`bridge/claude_host.py`（进度钩子）、`bridge/message_handler.py`（`/progress`）、`docs/plans/2026-12-15-0.2.0-phase-b-plan.md`。
 - 进度卡行为：E2E 记录 `docs/record/2026-12-15-phase-b-e2e.md`；首个里程碑立即发送，之后 milestones 模式 10s 防抖。
