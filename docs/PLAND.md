@@ -4,8 +4,8 @@
 > 每次阶段推进、发版、重要决策或 PR 合并后必须更新本文件（约束见 CLAUDE.md）。
 
 最后更新：2026-12-16
-当前版本：0.4.0（发版中，包含本地会话接入与一条命令安装）
-当前分支：`release/0.4.0`
+当前版本：0.4.0（已发布，tag `v0.4.0`，GitHub Release 含 wheel/sdist）
+当前分支：`main` @ `ce55723`
 
 ---
 
@@ -69,15 +69,15 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | 0.4.0（发版中） |
-| 分支 / HEAD | `release/0.4.0`（基于 `main` @ `f4d5231`） |
-| 远程 | 分支未推送 |
-| CI | 发版分支待跑；本地 200 tests 全绿 |
+| 当前版本 | 0.4.0（已发布；tag `v0.4.0`） |
+| 分支 / HEAD | `main` @ `ce55723` |
+| 远程 | `origin/main` 同步；`v0.4.0` 已推送 |
+| CI | green（PR #19：pytest 200 tests 43s + build 39s） |
 | 本地测试 | 200 passed |
-| 工作区 | 版本/文档/安装器更新，待提交 |
+| 工作区 | 同步状态文档更新，待提交 |
 | 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C）、#9（Card 2.0）、#10（0.2.0 发版）、#11（帮助卡）、#12（群内初始化）、#13（0.3.0 分发）、#14（新用户文档）、#15（一条命令配置）、#16（0.3.1 发版）、#17（本地会话接入）、#18（一条命令安装/切换） |
 | 运行形态 | `bridge serve` + Card 2.0 + 群内初始化 + 本地会话 local/remote 模式 + 一条命令安装/切换 + 自适应进度 |
-| 当前阶段 | 0.4.0 发版中（本地会话接入 + 一条命令安装/切换）；之后按需多 IM |
+| 当前阶段 | 0.4.0 已发布（本地会话接入 + 一条命令安装/切换）；之后按需 0.5.0 多 IM |
 
 ### 4.1 恢复上下文（重置会话后从这里开始）
 
@@ -89,7 +89,8 @@
 - **一条命令安装**：`install.ps1` + `feishu-bridge init` 交互向导（凭证校验、`.env`、启动 serve、等待群绑定、使用指南）；已合并（PR #18）。
 - 测试基线：`pytest -q` → 200 passed；CI 同时跑 build job。
 - 配置模式：15 分钟、单操作人、首个 @bot 发送者自动加入白名单，首个绑定完成后结束；跨进程状态已修复。
-- **下一步**：合并 0.4.0 发版 PR → tag `v0.4.0` → GitHub Release；之后按需 0.5.0 多 IM / 0.6.0 多 agent。
+- **0.4.0 已发布**：PR #19 合并（`ce55723`），tag `v0.4.0`，GitHub Release 含 wheel/sdist。
+- **下一步（按需）**：0.5.0 多 IM / 0.6.0 多 agent；无紧急任务。
 - 安装：GitHub Release 的 `feishu_develop_bridge-0.3.1-py3-none-any.whl`，需要 Python 3.14+。
 - 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。
 - Phase B 关键文件：`bridge/progress.py`（自适应与偏好）、`bridge/activity.py`（本机空闲）、`bridge/claude_host.py`（进度钩子）、`bridge/message_handler.py`（`/progress`）、`docs/plans/2026-12-15-0.2.0-phase-b-plan.md`。
@@ -137,6 +138,7 @@
 | 2026-12-16 | 本地会话接入 | hooks/MCP、local/remote 模式、严格远程 | PASS，PR #17（196 tests） | `2026-12-16-local-session-modes.md` |
 | 2026-12-16 | 一条命令切换 | `remote on/off` 自动安装、启动 serve、切换模式 | 实现完成（197 tests） | 同记录 |
 | 2026-12-16 | 一条命令安装 | `install.ps1` + `feishu-bridge init` 交互向导 | PASS，PR #18（200 tests） | `docs/record/2026-12-16-one-command-install.md` |
+| 2026-12-16 | 0.4.0 发版 | 本地会话接入 + 一条命令安装/切换 | PASS，PR #19 + `v0.4.0` Release | `2026-12-16-0.4.0-release.md` |
 
 ---
 
@@ -149,7 +151,7 @@
 | 0.2.0 | 完整远程控制 | 手机发起任务、手机看进度、手机停止、Card 2.0 | ✅ 已发布 |
 | 0.3.0 | 分发 | wheel/sdist、干净环境安装、GitHub Release | ✅ 已发布 |
 | 0.3.1 | 一条命令配置 | `feishu-bridge setup` + `/feishu-setup` 进入 wheel | ✅ 已发布 |
-| 0.4.0 | 本地会话接入 | hooks/MCP、local/remote、`remote on/off`、`init`/install.ps1 | 发版中 |
+| 0.4.0 | 本地会话接入 | hooks/MCP、local/remote、`remote on/off`、`init`/install.ps1 | ✅ 已发布 |
 | 0.5.0 | 多 IM | ChannelAdapter；企业微信/Slack/Telegram | 按需 |
 | 0.6.0 | 多 agent | AgentAdapter；Codex/Antigravity/DSH 等 | 按需 |
 | 0.7.0 | 团队/增强 | 多用户、权限、队列、附件等 | 可选 |
