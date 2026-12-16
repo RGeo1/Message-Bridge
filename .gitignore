@@ -38,3 +38,6 @@ Thumbs.db
 .claude/settings.json
 .claude/settings.json.bak.*
 .mcp.json
+
+# QA outcome artifacts
+*-test-outcome-*.md
