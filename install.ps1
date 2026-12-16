@@ -33,13 +33,30 @@ if (-not (Test-Path $vpy)) {
 
 & $vpy -m pip install --upgrade pip
 Check-LastExit "升级 pip"
-$zip = Join-Path $env:TEMP "feishu-bridge-main.zip"
-$src = Join-Path $env:TEMP "feishu-bridge-main"
-Invoke-WebRequest -UseBasicParsing "https://github.com/$repo/archive/refs/heads/main.zip" -OutFile $zip
-if (Test-Path $src) { Remove-Item $src -Recurse -Force }
-Expand-Archive -Path $zip -DestinationPath $src -Force
-& $vpy -m pip install --force-reinstall (Join-Path $src "Message-Bridge-main")
-Check-LastExit "安装 feishu-bridge"
+$installed = $false
+try {
+    $release = Invoke-RestMethod -UseBasicParsing "https://api.github.com/repos/$repo/releases/latest"
+    $asset = $release.assets | Where-Object { $_.name -like "*.whl" } | Select-Object -First 1
+    if ($asset) {
+        $wheel = Join-Path $env:TEMP $asset.name
+        Write-Host "安装最新 Release：$($asset.name)" -ForegroundColor Cyan
+        Invoke-WebRequest -UseBasicParsing $asset.browser_download_url -OutFile $wheel
+        & $vpy -m pip install --force-reinstall $wheel
+        Check-LastExit "安装 feishu-bridge"
+        $installed = $true
+    }
+} catch {
+    Write-Host "无法获取最新 Release，改用 main 源码安装。" -ForegroundColor Yellow
+}
+if (-not $installed) {
+    $zip = Join-Path $env:TEMP "feishu-bridge-main.zip"
+    $src = Join-Path $env:TEMP "feishu-bridge-main"
+    Invoke-WebRequest -UseBasicParsing "https://github.com/$repo/archive/refs/heads/main.zip" -OutFile $zip
+    if (Test-Path $src) { Remove-Item $src -Recurse -Force }
+    Expand-Archive -Path $zip -DestinationPath $src -Force
+    & $vpy -m pip install --force-reinstall (Join-Path $src "Message-Bridge-main")
+    Check-LastExit "安装 feishu-bridge"
+}
 
 if (-not (Test-Path $fb)) {
     Write-Host "安装失败：未找到 $fb" -ForegroundColor Red
