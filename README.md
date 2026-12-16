@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：**0.4.0 已发布**：本地 Claude Code 会话接入（hooks + MCP、local/remote 模式）、`remote on/off` 一条命令切换、`install.ps1` + `feishu-bridge init` 交互式安装。包含手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。200 tests。下一步按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
+**状态**：**0.4.0 已发布**：本地 Claude Code 会话接入（hooks + MCP、local/remote 模式）、`remote on/off` 一条命令切换、`install.ps1` + `feishu-bridge init` 交互式安装。包含手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。224 tests。下一步按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
 
 ## 目标
 
@@ -213,6 +213,8 @@ feishu-bridge autostart off
 - **收不到卡片**：确认事件/权限已发布版本；重启 `feishu-bridge serve`；同一个飞书应用只能有一个长连接客户端。
 - **建群时同时拉机器人没反应**：bridge 每 30 秒扫描未配置群并补发初始化卡；也可以 @机器人 触发。
 - **无权限**：回复/提示里会带你的 `open_id`，加入白名单后重启。
+- **离开前确认**：`feishu-bridge doctor`，全绿才真正就绪。
+- **serve 自己退出了**：下次启动会在 `serve.log` 记录「上次没有正常退出」；`doctor` 也会提示。`autostart` 只在登录时启动 serve，运行中崩溃仍不会自愈。
 - **本地排查**：`feishu-bridge status`、`feishu-bridge events --limit 30`、`feishu-bridge watch`。
 
 ## 安装
@@ -255,6 +257,10 @@ feishu-bridge setup-status
 feishu-bridge remote on     # 离开电脑前（自动安装 hooks、启动 serve、切远程）
 feishu-bridge remote off    # 回到电脑后
 feishu-bridge remote status
+
+# 就绪自检：离开电脑前跑一次
+feishu-bridge doctor
+feishu-bridge doctor --json   # 机器可读，失败时退出码为 1
 
 # 常驻：一个飞书长连接，托管多个 Claude 会话
 feishu-bridge serve
@@ -339,7 +345,23 @@ feishu-bridge remote off   # 回来后
 | `remote off` | 立即切回本地模式：hooks 停止发飞书、移除 AskUserQuestion 禁用 |
 | 再重启一次 | 让原生 AskUserQuestion 恢复；不重启也能继续用本地权限/进度，只是问题仍走 MCP |
 
-`remote on` 会自动启动 `serve`（写日志到状态目录 `serve.log`）；`remote status` 可看模式、项目、serve 状态。`remote toggle` 在 on/off 间切换。
+`remote on` 会自动启动 `serve`（写日志到状态目录 `serve.log`）；`remote status` 可看模式、项目、serve 状态。`remote toggle` 在 on/off 间切换。`remote on` 会在 autostart 未开启时提示——serve 退出后不会自愈。
+
+**离开前自检 `feishu-bridge doctor`**
+
+一次检查并给出结论（`ok` / `warn` / `fail`）：
+
+| 检查 | 说明 |
+|---|---|
+| 凭证 / 白名单 | App ID/Secret 是否存在；白名单是否为空 |
+| 群绑定 | 当前项目是否映射到飞书群 |
+| serve | 控制端口是否健康（未运行 = fail） |
+| 上次退出 | 上次 serve 是否异常退出（被强杀或崩溃；正常关闭不报） |
+| 模式 / hooks / MCP / 原生弹窗 | 远程模式所需的本项目配置是否齐全 |
+| autostart | 开机登录时是否自动启动 serve；未开启时警告 |
+| 发送失败 | 近 24 小时是否有卡片发送失败 |
+
+结论为「可以离开电脑」才算完全就绪；有 `fail` 时命令退出码为 1。
 
 **高级命令**
 
@@ -442,7 +464,7 @@ chat_id = "oc_xxxxxxxx"
 ## 开发
 
 - 安装：见「安装 → 方式二：仓库 editable（开发）」。
-- 测试：`.venv\Scripts\python.exe -m pytest -q`（当前基线 200 passed）。
+- 测试：`.venv\Scripts\python.exe -m pytest -q`（当前基线 224 passed）。
 - 打包：`python -m build`；CI 在 PR 上跑 pytest 与 build 两个 job。
 - 文档：阶段推进、发版或 PR 合并后更新 `docs/PLAND.md`，并在 `docs/record/` 补一份记录。
 - 版本单一来源：`bridge/__init__.py` 的 `__version__`。

@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import atexit
-import ctypes
 import json
 import os
 import sys
@@ -17,6 +16,7 @@ from typing import Any, Callable
 from .claude_host import ClaudeHost
 from .config import Config, default_state_dir, load_config
 from .control import ControlServer, request as control_request
+from .doctor import collect_checks
 from .feishu import FeishuTransport
 from .help import binding_done_card, setup_card
 from .hooks_install import apply_mode as apply_hook_mode
@@ -31,6 +31,12 @@ from .message_handler import make_bot_added_handler, make_message_handler
 from .onboarding import OnboardingScanner, OnboardingState
 from .progress import ProgressController
 from .serve_utils import ensure_serve, serve_healthy
+from .serve_status import (
+    pid_alive,
+    previous_exit_note,
+    write_running,
+    write_stopped,
+)
 from .setup import SetupState
 from .redact import redact_text
 from .router import (
@@ -44,25 +50,6 @@ from .router import (
 from .session_manager import SessionManager
 from .sessions import PendingBroker, PendingStore
 from .view import format_event, format_sessions, read_recent_events
-
-
-def _pid_alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    if os.name == "nt":
-        process_query_limited_information = 0x1000
-        handle = ctypes.windll.kernel32.OpenProcess(
-            process_query_limited_information, False, pid
-        )
-        if handle:
-            ctypes.windll.kernel32.CloseHandle(handle)
-            return True
-        return ctypes.windll.kernel32.GetLastError() == 5  # access denied -> alive
-    try:
-        os.kill(pid, 0)
-        return True
-    except OSError:
-        return False
 
 
 def _create_lock_exclusive(lock_path: Path) -> bool:
@@ -86,7 +73,7 @@ def acquire_single_instance_lock(state_dir: Path) -> Path:
             existing = int(lock_path.read_text(encoding="utf-8").strip() or "0")
         except (OSError, ValueError):
             existing = 0
-        if _pid_alive(existing):
+        if pid_alive(existing):
             raise SystemExit(
                 f"另一个 bridge 正在运行 (pid={existing})；如需强制启动，先删除 {lock_path}"
             )
@@ -936,10 +923,20 @@ def cmd_remote(args: argparse.Namespace) -> int:
         serve_ok = ensure_serve(config)
         print("远程模式已开启：权限/问题/进度将走飞书。", flush=True)
         print("计划审批请用 MCP“批准/修改”问题卡。", flush=True)
+        from . import autostart as autostart_mod
+
+        if not autostart_mod.enabled(state):
+            print(
+                "提示：autostart 未开启：登录后不会自动启动 serve，"
+                "运行中崩溃也不会自愈；可先运行 "
+                f'`feishu-bridge autostart on --project "{project}"`。',
+                file=sys.stderr,
+                flush=True,
+            )
         if not serve_ok:
             print(
-                "警告：bridge serve 未能在 10 秒内就绪，请检查凭证后手动 "
-                "`feishu-bridge serve`。",
+                "警告：bridge serve 未能就绪（启动失败或超时）；"
+                f"查看 {config.state_dir / 'serve.log'}。",
                 file=sys.stderr,
             )
         print(
@@ -947,6 +944,7 @@ def cmd_remote(args: argparse.Namespace) -> int:
             "以禁用原生 AskUserQuestion，然后就可以离开。",
             flush=True,
         )
+        print("离开前可运行 `feishu-bridge doctor` 确认全绿。", flush=True)
         return 0
 
     save_mode(state, "local")
@@ -995,6 +993,17 @@ def cmd_mode(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_doctor(args: argparse.Namespace) -> int:
+    project = Path(args.project).expanduser().resolve()
+    config = load_config(project)
+    report = collect_checks(config, project)
+    if getattr(args, "json", False):
+        print(json.dumps(report.to_json(), ensure_ascii=False, indent=2))
+    else:
+        print(report.render())
+    return report.exit_code
+
+
 def cmd_setup(args: argparse.Namespace) -> int:
     config = load_config(Path.cwd())
     if not config.app_id or not config.app_secret:
@@ -1039,6 +1048,10 @@ def cmd_serve(args: argparse.Namespace) -> int:
     config.require_operator_whitelist()
 
     acquire_single_instance_lock(config.state_dir)
+    note = previous_exit_note(config.state_dir)
+    if note:
+        print(f"[bridge] {note}", file=sys.stderr, flush=True)
+    write_running(config.state_dir)
     store = PendingStore(config.state_dir / "pending.json")
     store.expire_open()
     deduper = EventDeduper(config.state_dir / "event-dedupe.json")
@@ -1121,7 +1134,15 @@ def cmd_serve(args: argparse.Namespace) -> int:
     try:
         asyncio.run(run())
     except KeyboardInterrupt:
+        write_stopped(config.state_dir, "keyboard_interrupt", clean=True)
         print("\n已停止。", file=sys.stderr)
+    except BaseException as exc:
+        write_stopped(
+            config.state_dir, f"{type(exc).__name__}: {exc}", clean=False
+        )
+        raise
+    else:
+        write_stopped(config.state_dir, "shutdown", clean=True)
     return 0
 
 
@@ -1308,6 +1329,13 @@ def build_parser() -> argparse.ArgumentParser:
     remote.add_argument("action", choices=["on", "off", "toggle", "status"])
     remote.add_argument("--project", default=".", help="项目根目录")
     remote.set_defaults(func=cmd_remote)
+
+    doctor = sub.add_parser(
+        "doctor", help="就绪自检：凭证/白名单/绑定/serve/hooks/MCP 一次检查"
+    )
+    doctor.add_argument("--project", default=".", help="项目根目录")
+    doctor.add_argument("--json", action="store_true", help="输出 JSON")
+    doctor.set_defaults(func=cmd_doctor)
 
     setup = sub.add_parser("setup", help="一条命令进入配置模式（自动白名单 + 群绑定）")
     setup.add_argument("--ttl", type=int, default=900, help="配置模式有效期（秒）")

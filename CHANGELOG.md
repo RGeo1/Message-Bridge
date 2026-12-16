@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- `feishu-bridge doctor`: readiness self-check for remote HITL (credentials,
+  whitelist, group binding, serve health, previous exit, mode, hooks, MCP,
+  native AskUserQuestion deny, autostart, recent send failures). Exits 1 when
+  any check fails; `--json` for machine-readable output.
+- Serve lifecycle telemetry (`serve-status.json`): serve records start and every
+  controlled exit; a later start and `doctor` report an unclean exit (force-kill
+  or crash) instead of silently losing it.
+
+### Changed
+
+- `remote on` warns when autostart is off so users know serve will not recover
+  by itself, and points at `feishu-bridge doctor`.
+- `ensure_serve` waits up to 25s (was 10s) for a cold start and returns early
+  when the child process exits, instead of reporting a misleading timeout.
+
 ## [0.4.0] — 2026-12-16
 
 ### Added

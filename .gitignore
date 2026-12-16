@@ -33,3 +33,11 @@ bridge_retest*.txt
 # OS
 .DS_Store
 Thumbs.db
+
+# Local Claude Code session config written by `feishu-bridge hooks install`
+.claude/settings.json
+.claude/settings.json.bak.*
+.mcp.json
+
+# QA outcome artifacts
+*-test-outcome-*.md

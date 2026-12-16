@@ -73,10 +73,10 @@
 | 分支 / HEAD | `main` @ `ab02084` |
 | 远程 | `origin/main` 同步；`v0.4.0` 已推送 |
 | CI | green（PR #19：pytest 200 tests 43s + build 39s） |
-| 本地测试 | 200 passed |
+| 本地测试 | 224 passed |
 | 工作区 | 干净；README / PLAND 已同步到 0.4.0 状态 |
 | 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C）、#9（Card 2.0）、#10（0.2.0 发版）、#11（帮助卡）、#12（群内初始化）、#13（0.3.0 分发）、#14（新用户文档）、#15（一条命令配置）、#16（0.3.1 发版）、#17（本地会话接入）、#18（一条命令安装/切换）、#19（0.4.0 发版）、#20（文档同步） |
-| 运行形态 | `bridge serve` + Card 2.0 + 群内初始化 + 本地会话 local/remote 模式 + 一条命令安装/切换 + 自适应进度 |
+| 运行形态 | `bridge serve` + Card 2.0 + 群内初始化 + 本地会话 local/remote 模式 + 一条命令安装/切换 + 自适应进度 + `doctor` 就绪自检 + serve 退出遥测 |
 | 当前阶段 | 0.4.0 已发布（本地会话接入 + 一条命令安装/切换）；之后按需 0.5.0 多 IM |
 
 ### 4.1 恢复上下文（重置会话后从这里开始）
@@ -87,9 +87,10 @@
 - **评审修复**：本地 hooks 只接受显式项目映射，未绑定项目不再回退默认群（`explicit_chat_id_for`）。
 - **一条命令切换**：`feishu-bridge remote on|off|toggle|status` 自动安装 hooks、确保 serve、切换模式。
 - **一条命令安装**：`install.ps1` + `feishu-bridge init` 交互向导（凭证校验、`.env`、启动 serve、等待群绑定、使用指南）；已合并（PR #18）。
-- 测试基线：`pytest -q` → 200 passed；CI 同时跑 build job。
+- 测试基线：`pytest -q` → 224 passed；CI 同时跑 build job。
 - 配置模式：15 分钟、单操作人、首个 @bot 发送者自动加入白名单，首个绑定完成后结束；跨进程状态已修复。
 - **0.4.0 已发布**：PR #19 合并（`ce55723`），tag `v0.4.0`，GitHub Release 含 wheel/sdist。
+- **远程就绪检查与 serve 可靠性（2026-12-16）**：`feishu-bridge doctor` 就绪自检、`serve-status.json` 退出遥测、`remote on` autostart 提示、`ensure_serve` 等待 25s 且子进程早退立即失败；真实强杀/重启验证通过。记录见 `docs/record/2026-12-16-remote-readiness.md`。
 - **下一步（按需）**：0.5.0 多 IM / 0.6.0 多 agent；无紧急任务。
 - 安装：GitHub Release 的 `feishu_develop_bridge-0.4.0-py3-none-any.whl`，需要 Python 3.14+。
 - 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。
@@ -139,6 +140,7 @@
 | 2026-12-16 | 一条命令切换 | `remote on/off` 自动安装、启动 serve、切换模式 | 实现完成（197 tests） | 同记录 |
 | 2026-12-16 | 一条命令安装 | `install.ps1` + `feishu-bridge init` 交互向导 | PASS，PR #18（200 tests） | `docs/record/2026-12-16-one-command-install.md` |
 | 2026-12-16 | 0.4.0 发版 | 本地会话接入 + 一条命令安装/切换 | PASS，PR #19 + `v0.4.0` Release | `2026-12-16-0.4.0-release.md` |
+| 2026-12-16 | 远程就绪检查 | `doctor` 自检、serve 退出遥测、`ensure_serve` 等待修复、真实强杀验证 | PASS（224 tests） | `docs/record/2026-12-16-remote-readiness.md` |
 
 ---
 
