@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- Local Claude Code session adapter: install project hooks/MCP with
+  `feishu-bridge hooks install --project ...`. In `remote` mode, permissions go
+  to Feishu cards, questions use `mcp__bridge__ask_user`, and progress cards are
+  adaptive; in `local` mode hooks pass through and native dialogs are used.
+  `feishu-bridge mode local|remote|status` switches modes; strict remote denies
+  native AskUserQuestion and requires restarting/continuing the local session.
+- `hook_timeout_s` config (default 1800s) and `POST /hook` loopback endpoint.
+
+### Known limitations
+
+- Interactive native plan approval (ExitPlanMode) cannot be intercepted before
+  the local plan UI; use the MCP “approve/revise” question or a `/run` hosted
+  session for remote plan review.
+- A local session cannot be stopped remotely.
+
 ## [0.3.1] — 2026-12-16
 
 ### Changed

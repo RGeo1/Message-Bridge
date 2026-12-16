@@ -72,6 +72,8 @@ class Config:
     progress_max_gap_s: float = 600.0
     onboarding_scan: bool = True
     onboarding_scan_interval_s: float = 30.0
+    hook_timeout_s: float = 1800.0
+    hook_respect_permission_mode: bool = True
     dynamic_projects: dict[str, str] = field(default_factory=dict)
     bindings_path: Path | None = None
     dynamic_operators: set[str] = field(default_factory=set)
@@ -381,6 +383,10 @@ def load_config(project_dir: str | Path | None = None) -> Config:
         onboarding_scan=_bool(data.get("onboarding_scan"), True),
         onboarding_scan_interval_s=_progress_seconds(
             data.get("onboarding_scan_interval_s"), 30.0, 5.0
+        ),
+        hook_timeout_s=_progress_seconds(data.get("hook_timeout_s"), 1800.0, 60.0),
+        hook_respect_permission_mode=_bool(
+            data.get("hook_respect_permission_mode"), True
         ),
         dynamic_projects=dynamic_projects,
         bindings_path=bindings_path,
