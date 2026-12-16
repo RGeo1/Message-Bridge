@@ -8,7 +8,6 @@ import atexit
 import ctypes
 import json
 import os
-import subprocess
 import sys
 import threading
 import time
@@ -31,6 +30,7 @@ from .idempotency import EventDeduper
 from .message_handler import make_bot_added_handler, make_message_handler
 from .onboarding import OnboardingScanner, OnboardingState
 from .progress import ProgressController
+from .serve_utils import ensure_serve, serve_healthy
 from .setup import SetupState
 from .redact import redact_text
 from .router import (
@@ -862,6 +862,12 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_init(args: argparse.Namespace) -> int:
+    from .init_wizard import run_init
+
+    return run_init(Path(args.project).expanduser().resolve())
+
+
 def cmd_hook(args: argparse.Namespace) -> int:
     from .hook import main as hook_main
 
@@ -893,45 +899,6 @@ def cmd_hooks(args: argparse.Namespace) -> int:
     return 0
 
 
-def _serve_healthy(config: Config) -> bool:
-    try:
-        status, _ = control_request(
-            config.state_dir, "GET", "/health", timeout=1.0
-        )
-    except SystemExit:
-        return False
-    except Exception:
-        return False
-    return status == 200
-
-
-def _ensure_serve(config: Config) -> bool:
-    if _serve_healthy(config):
-        return True
-    config.state_dir.mkdir(parents=True, exist_ok=True)
-    log_path = config.state_dir / "serve.log"
-    flags = 0
-    kwargs: dict[str, Any] = {}
-    if os.name == "nt":
-        flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
-        kwargs["creationflags"] = flags
-    else:
-        kwargs["start_new_session"] = True
-    with log_path.open("a", encoding="utf-8") as log:
-        subprocess.Popen(
-            [sys.executable, "-m", "bridge.main", "serve"],
-            cwd=str(Path.cwd()),
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            **kwargs,
-        )
-    for _ in range(20):
-        time.sleep(0.5)
-        if _serve_healthy(config):
-            return True
-    return False
-
-
 def cmd_remote(args: argparse.Namespace) -> int:
     project = Path(args.project).expanduser().resolve()
     state = default_state_dir()
@@ -946,7 +913,7 @@ def cmd_remote(args: argparse.Namespace) -> int:
                 {
                     "mode": load_mode(state),
                     "projects": list_hook_projects(state),
-                    "serve": "running" if _serve_healthy(config) else "stopped",
+                    "serve": "running" if serve_healthy(config) else "stopped",
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -966,7 +933,7 @@ def cmd_remote(args: argparse.Namespace) -> int:
             )
         save_mode(state, "remote")
         apply_hook_mode(state, "remote")
-        serve_ok = _ensure_serve(config)
+        serve_ok = ensure_serve(config)
         print("远程模式已开启：权限/问题/进度将走飞书。", flush=True)
         print("计划审批请用 MCP“批准/修改”问题卡。", flush=True)
         if not serve_ok:
@@ -1306,6 +1273,10 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="常驻：一个飞书连接，托管多个 Claude 会话")
     serve.add_argument("--port", type=int, default=8765, help="控制端口（仅 loopback）")
     serve.set_defaults(func=cmd_serve)
+
+    init = sub.add_parser("init", help="交互式安装/初始化向导")
+    init.add_argument("--project", default=".", help="项目根目录")
+    init.set_defaults(func=cmd_init)
 
     hook = sub.add_parser("hook", help="Claude Code hook 内部入口")
     hook.add_argument(

@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：0.3.1 已发布；main 已合并**本地 Claude Code 会话接入**（hooks + MCP、local/remote 模式，Unreleased），并提供 `remote on/off` 一条命令切换。包含手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。197 tests。下一步发布新版本或按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
+**状态**：0.3.1 已发布；main 已合并**本地 Claude Code 会话接入**（hooks + MCP、local/remote 模式，Unreleased），并提供 `remote on/off` 一条命令切换和 `install.ps1` + `feishu-bridge init` 交互式安装。包含手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。200 tests。下一步发布新版本或按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
 
 ## 目标
 
@@ -35,6 +35,35 @@ hooks/     （C1 遗留占位；C2 不再使用 hooks）
 tests/
 docs/      设计文档与执行记录
 ```
+
+## 一键安装（新用户）
+
+前提：Windows、Python 3.14+、Claude Code 已安装登录、有创建飞书自建应用权限。
+
+```powershell
+irm https://raw.githubusercontent.com/RGeo1/Message-Bridge/main/install.ps1 | iex
+```
+
+脚本会：
+
+1. 在 `%LOCALAPPDATA%\feishu-dev-bridge\venv` 创建环境并安装
+2. 运行 `feishu-bridge init` 交互式向导
+
+`init` 会依次：
+
+- 显示飞书应用创建步骤（权限、事件、发布）
+- 询问 App ID / App Secret（自动校验）并写入 `.env`
+- 询问项目目录，启动 `serve` 和配置模式
+- 提示你拉机器人进群、@机器人 发送项目路径
+- 自动完成白名单和绑定，最后输出使用指南
+
+已有安装可直接运行：
+
+```powershell
+feishu-bridge init
+```
+
+> 当前一键脚本安装 main 分支（包含最新本地会话接入）；发版后也可改用 wheel。
 
 ## 一条命令配置（仓库分支 / 下一版本）
 

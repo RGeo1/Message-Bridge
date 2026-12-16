@@ -169,7 +169,7 @@ def test_remote_on_off_switches_mode(tmp_path: Path, monkeypatch):
         main_module, "list_hook_projects", lambda state_dir: [str(project)]
     )
     monkeypatch.setattr(main_module, "apply_hook_mode", lambda state_dir, mode: None)
-    monkeypatch.setattr(main_module, "_ensure_serve", lambda config: True)
+    monkeypatch.setattr(main_module, "ensure_serve", lambda config: True)
 
     assert (
         main_module.cmd_remote(

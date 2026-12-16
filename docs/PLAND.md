@@ -73,8 +73,8 @@
 | 分支 / HEAD | `main` @ `a5cecc4` |
 | 远程 | `origin/main` 同步（PR #17 已合并） |
 | CI | green（PR #17：pytest 196 tests 37s + build 39s） |
-| 本地测试 | 197 passed |
-| 工作区 | 一条命令切换代码/文档更新，待提交 |
+| 本地测试 | 200 passed |
+| 工作区 | 一条命令切换/初始化向导代码/文档更新，待提交 |
 | 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C）、#9（Card 2.0）、#10（0.2.0 发版）、#11（帮助卡）、#12（群内初始化）、#13（0.3.0 分发）、#14（新用户文档）、#15（一条命令配置）、#16（0.3.1 发版）、#17（本地会话接入） |
 | 运行形态 | `bridge serve` + Card 2.0 + 群内初始化 + 本地会话 local/remote 模式 + 自适应进度 |
 | 当前阶段 | 0.3.1 已发布；本地会话接入已合并（Unreleased）；下一步发新版本或 0.4.0 多 IM |
@@ -86,7 +86,8 @@
 - **本地 Claude Code 会话接入**（hooks + MCP + local/remote 模式）已合并（PR #17）并真实 E2E；原生 plan 弹窗不可远程（已记录）。
 - **评审修复**：本地 hooks 只接受显式项目映射，未绑定项目不再回退默认群（`explicit_chat_id_for`）。
 - **一条命令切换**：`feishu-bridge remote on|off|toggle|status` 自动安装 hooks、确保 serve、切换模式。
-- 测试基线：`pytest -q` → 197 passed；CI 同时跑 build job。
+- **一条命令安装**：`install.ps1` + `feishu-bridge init` 交互向导（凭证校验、`.env`、启动 serve、等待群绑定、使用指南）。
+- 测试基线：`pytest -q` → 200 passed；CI 同时跑 build job。
 - 配置模式：15 分钟、单操作人、首个 @bot 发送者自动加入白名单，首个绑定完成后结束；跨进程状态已修复。
 - **下一步**：发布包含本地会话接入的新版本；之后按需 0.4.0 多 IM / 0.5.0 多 agent。
 - 安装：GitHub Release 的 `feishu_develop_bridge-0.3.1-py3-none-any.whl`，需要 Python 3.14+。
@@ -135,6 +136,7 @@
 | 2026-12-16 | 0.3.1 发版 | 将一条命令配置打入 wheel/sdist | PASS，PR #16 + `v0.3.1` Release | `2026-12-16-0.3.1-release.md` |
 | 2026-12-16 | 本地会话接入 | hooks/MCP、local/remote 模式、严格远程 | PASS，PR #17（196 tests） | `2026-12-16-local-session-modes.md` |
 | 2026-12-16 | 一条命令切换 | `remote on/off` 自动安装、启动 serve、切换模式 | 实现完成（197 tests） | 同记录 |
+| 2026-12-16 | 一条命令安装 | `install.ps1` + `feishu-bridge init` 交互向导 | 实现完成（200 tests） | `docs/record/2026-12-16-one-command-install.md` |
 
 ---
 
@@ -347,7 +349,7 @@
 
 ## 13. 质量与发布流程
 
-- **测试**：pytest（当前 197）；新增行为必须加测试；CI 每次 push/PR 跑 pytest + build。
+- **测试**：pytest（当前 200）；新增行为必须加测试；CI 每次 push/PR 跑 pytest + build。
 - **评审**：`/review`、`/qa`；关键阶段做真实飞书 E2E。
 - **发布**：feature branch → PR → CI green → merge → 更新 PLAND/CHANGELOG → 可选 tag。
 - **安全**：`.env` 不入库；飞书只发摘要/选项；`open_id` 白名单；控制面 loopback + token。

@@ -26,7 +26,9 @@
 
 **本地 Claude Code 会话接入已完成并合并（2026-12-16，PR #17，E2E PASS）**：`hooks install` + `mcp`；`mode local` 原生弹窗、不发飞书；`mode remote` 权限/问题/进度走飞书，严格远程禁用原生 AskUserQuestion（切换需重启/continue）。原生 plan 弹窗无法远程，用 MCP“批准/修改”或 `/run`。196 tests。
 
-**一条命令切换（2026-12-16，分支 `feat/remote-command`）**：`feishu-bridge remote on|off|toggle|status` 自动安装 hooks、确保 serve、切换本地/远程模式；197 tests。
+**一条命令切换（2026-12-16，分支 `feat/remote-command`）**：`feishu-bridge remote on|off|toggle|status` 自动安装 hooks、确保 serve、切换本地/远程模式。
+
+**一条命令安装（2026-12-16，分支 `feat/remote-command`）**：`install.ps1` + `feishu-bridge init` 交互向导（凭证校验、`.env`、启动 serve、等待群绑定、使用指南）；200 tests。
 
 **下一步：合并一条命令分支；发布包含本地会话接入的新版本；之后按需 0.4.0 多 IM / 0.5.0 多 agent**。详见 `docs/PLAND.md` 4.1。
 

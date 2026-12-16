@@ -15,6 +15,9 @@ All notable changes to this project are documented here.
 - `hook_timeout_s` config (default 1800s) and `POST /hook` loopback endpoint.
 - `feishu-bridge remote on|off|toggle|status`: one command to install hooks (if
   needed), ensure serve is running, and switch local/remote mode.
+- One-command installer (`install.ps1`) and interactive `feishu-bridge init`:
+  app setup hints, credential verification, `.env` write, serve/setup startup,
+  group binding wait, and the usage guide.
 
 ### Known limitations
 
