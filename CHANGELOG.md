@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-16
+
 ### Added
 
 - Local Claude Code session adapter: install project hooks/MCP with

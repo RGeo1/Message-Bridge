@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：0.3.1 已发布；main 已合并**本地 Claude Code 会话接入**（hooks + MCP、local/remote 模式）、`remote on/off` 一条命令切换、`install.ps1` + `feishu-bridge init` 交互式安装。包含手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。200 tests。下一步发布新版本或按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
+**状态**：**0.4.0 已发布**：本地 Claude Code 会话接入（hooks + MCP、local/remote 模式）、`remote on/off` 一条命令切换、`install.ps1` + `feishu-bridge init` 交互式安装。包含手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。200 tests。下一步按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
 
 ## 目标
 
@@ -63,13 +63,13 @@ irm https://raw.githubusercontent.com/RGeo1/Message-Bridge/main/install.ps1 | ie
 feishu-bridge init
 ```
 
-> 当前一键脚本安装 main 分支（包含最新本地会话接入）；发版后也可改用 wheel。
+> 一键脚本优先安装最新 GitHub Release wheel；没有可用 Release 时回退 main 源码。
 
 ## 一条命令配置（仓库分支 / 下一版本）
 
 前提：已完成「新用户快速开始 → 1. 创建飞书自建应用」，并把 App ID/Secret 写入 `.env`。
 
-> **0.3.1+** 的 wheel 已包含 `setup`；0.3.0 及更早的 wheel 请升级，或按下方「手动流程」。
+> **0.4.0+** 的 wheel 已包含 `setup`、本地会话接入和 `init`；更早的 wheel 请升级，或按下方「手动流程」。
 
 ### 第一次配置（Claude Code）
 
@@ -136,7 +136,7 @@ feishu-bridge init
 
 ### 2. 安装
 
-- **0.3.1+ wheel**：见「安装 → 方式一」；可用上方的 `/feishu-setup` 一条命令完成白名单与群绑定。
+- **0.4.0+ wheel**：见「安装 → 方式一」；可用上方的 `/feishu-setup` 一条命令完成白名单与群绑定。
 - **0.3.0 及更早的 wheel**：不包含 `setup`，请按本页步骤 4–6 手动配置，或升级。
 - **仓库版**：见「安装 → 方式二」；同样支持 `/feishu-setup`。
 
@@ -165,7 +165,7 @@ ALLOWED_OPEN_IDS=
 feishu-bridge serve
 ```
 
-白名单为空时所有命令都会被拒绝，这是正常的；下一步先获取你的 `open_id`。0.3.1+ 可直接用 `/feishu-setup` 跳过这一手动流程。
+白名单为空时所有命令都会被拒绝，这是正常的；下一步先获取你的 `open_id`。0.4.0+ 可直接用 `/feishu-setup` 跳过这一手动流程。
 
 ### 5. 获取 open_id 并加入白名单
 
@@ -215,13 +215,13 @@ feishu-bridge autostart off
 
 ## 安装
 
-**方式一：wheel（0.3.1+，推荐）**
+**方式一：wheel（0.4.0+，推荐）**
 
-从 GitHub Release 下载 `feishu_develop_bridge-0.3.1-py3-none-any.whl`：
+从 GitHub Release 下载 `feishu_develop_bridge-0.4.0-py3-none-any.whl`：
 
 ```bash
 python -m venv .venv
-.venv\Scripts\pip install feishu_develop_bridge-0.3.1-py3-none-any.whl
+.venv\Scripts\pip install feishu_develop_bridge-0.4.0-py3-none-any.whl
 .venv\Scripts\feishu-bridge --help
 ```
 
