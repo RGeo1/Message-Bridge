@@ -87,6 +87,14 @@ class Config:
         return self.state_dir / CONFIG_FILE_NAME
 
     def chat_id_for(self, project: str | Path) -> str | None:
+        explicit = self.explicit_chat_id_for(project)
+        return explicit if explicit is not None else self.default_chat_id
+
+    def explicit_chat_id_for(self, project: str | Path) -> str | None:
+        """Return only an explicit project mapping, never default_chat_id.
+
+        Local hooks must not route an unbound project to the default group.
+        """
         target = normalize_project(project)
         for raw_path, chat_id in self.project_chats.items():
             try:
@@ -94,7 +102,7 @@ class Config:
                     return chat_id
             except (OSError, ValueError):
                 continue
-        return self.default_chat_id
+        return None
 
     def project_for_chat(self, chat_id: str) -> str | None:
         """Map an incoming message's chat back to its project root.

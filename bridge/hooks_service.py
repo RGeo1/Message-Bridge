@@ -96,7 +96,7 @@ class HookService:
 
     def _session(self, payload: dict[str, Any]) -> HookSession | None:
         cwd = str(payload.get("cwd") or ".").strip()
-        chat_id = self.config.chat_id_for(cwd)
+        chat_id = self.config.explicit_chat_id_for(cwd)
         if not chat_id:
             return None
         session_id = str(payload.get("session_id") or "unknown")
@@ -123,7 +123,7 @@ class HookService:
                 return self._ask(payload)
             if event == "UserPromptSubmit":
                 cwd = str(payload.get("cwd") or ".")
-                if not self.config.chat_id_for(cwd):
+                if not self.config.explicit_chat_id_for(cwd):
                     return {"action": "fallback"}
                 return {"additionalContext": REMOTE_INSTRUCTION}
             if event in {"SessionStart", "PostToolUse", "PostToolUseFailure", "Stop"}:

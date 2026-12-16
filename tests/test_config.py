@@ -279,6 +279,21 @@ def test_env_whitelist_is_used_when_config_has_none(tmp_path: Path, monkeypatch)
     assert config.allowed_open_ids == {"ou_env"}
 
 
+def test_explicit_chat_lookup_does_not_fall_back(tmp_path: Path):
+    project = tmp_path / "demo"
+    config = config_module.Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={str(project): "oc_demo"},
+        default_chat_id="oc_default",
+    )
+
+    assert config.explicit_chat_id_for(project) == "oc_demo"
+    assert config.explicit_chat_id_for(tmp_path / "other") is None
+    assert config.chat_id_for(tmp_path / "other") == "oc_default"
+
+
 def test_project_for_chat_reverse_lookup(tmp_path: Path):
     first = tmp_path / "first"
     second = tmp_path / "second"

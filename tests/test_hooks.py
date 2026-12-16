@@ -162,6 +162,33 @@ def test_mode_roundtrip(tmp_path: Path):
     assert load_mode(tmp_path) == "local"
 
 
+def test_hook_service_requires_explicit_project_mapping(tmp_path: Path):
+    unbound = tmp_path / "unbound"
+    unbound.mkdir()
+    service = HookService(
+        Config(
+            "app",
+            "secret",
+            tmp_path,
+            default_chat_id="oc_default",
+        ),
+        transport=None,  # type: ignore[arg-type]
+        store=None,  # type: ignore[arg-type]
+        broker=None,  # type: ignore[arg-type]
+        progress=None,  # type: ignore[arg-type]
+        loop=None,
+    )
+
+    assert service.handle(
+        "UserPromptSubmit",
+        {"cwd": str(unbound), "session_id": "s1"},
+    )["action"] == "fallback"
+    assert service.handle(
+        "PreToolUse",
+        {"cwd": str(unbound), "tool_name": "Bash", "session_id": "s1"},
+    )["action"] == "fallback"
+
+
 def test_hook_service_user_prompt_submit_injects_context(tmp_path: Path):
     project = tmp_path / "demo"
     project.mkdir()
