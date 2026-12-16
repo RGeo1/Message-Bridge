@@ -36,7 +36,10 @@ def wait_stopped(config: Config, timeout_s: float = 10.0) -> bool:
     return False
 
 
-def ensure_serve(config: Config, wait_s: float = 10.0) -> bool:
+DEFAULT_WAIT_S = 25.0
+
+
+def ensure_serve(config: Config, wait_s: float = DEFAULT_WAIT_S) -> bool:
     if serve_healthy(config):
         return True
     config.state_dir.mkdir(parents=True, exist_ok=True)
@@ -47,7 +50,7 @@ def ensure_serve(config: Config, wait_s: float = 10.0) -> bool:
     else:
         kwargs["start_new_session"] = True
     with log_path.open("a", encoding="utf-8") as log:
-        subprocess.Popen(
+        proc = subprocess.Popen(
             [sys.executable, "-m", "bridge.main", "serve"],
             cwd=str(Path.cwd()),
             stdout=log,
@@ -59,4 +62,8 @@ def ensure_serve(config: Config, wait_s: float = 10.0) -> bool:
         time.sleep(0.5)
         if serve_healthy(config):
             return True
+        if proc.poll() is not None:
+            # The child exited (bad credentials, port taken, crash): waiting
+            # longer only delays the error the user needs to see.
+            return False
     return False

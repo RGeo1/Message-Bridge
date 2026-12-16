@@ -52,3 +52,12 @@ def test_enable_rejects_missing_directory(tmp_path: Path):
             state_dir=tmp_path / "s",
             start_dir=tmp_path / "st",
         )
+
+
+def test_enabled_probe_survives_system_exit(monkeypatch):
+    def _raise(*args, **kwargs):
+        raise SystemExit("开机自启目前只支持 Windows。")
+
+    monkeypatch.setattr(autostart, "status", _raise)
+
+    assert autostart.enabled(Path("unused")) is False

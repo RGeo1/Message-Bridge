@@ -102,6 +102,14 @@ def disable(state_dir: Path | None = None, start_dir: Path | None = None) -> dic
     return {"enabled": "false", "removed": ", ".join(removed) or "none"}
 
 
+def enabled(state_dir: Path | None = None, start_dir: Path | None = None) -> bool:
+    """Safe probe for callers that must work off Windows (doctor, remote on)."""
+    try:
+        return status(state_dir, start_dir).get("enabled") == "true"
+    except SystemExit:
+        return False
+
+
 def status(
     state_dir: Path | None = None, start_dir: Path | None = None
 ) -> dict[str, str]:

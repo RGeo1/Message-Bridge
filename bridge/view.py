@@ -47,7 +47,10 @@ def format_event(event: dict[str, Any]) -> str:
         ts = float(event.get("ts", 0))
     except (TypeError, ValueError):
         ts = 0
-    clock = time.strftime("%H:%M:%S", time.localtime(ts))
+    try:
+        clock = time.strftime("%H:%M:%S", time.localtime(ts))
+    except (OSError, OverflowError, ValueError):
+        clock = "--:--:--"
     kind = str(event.get("type", "?"))
     project = Path(str(event.get("project") or "")).name
     session = str(event.get("session_id") or "")[:8]

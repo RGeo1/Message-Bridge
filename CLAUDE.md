@@ -30,6 +30,8 @@
 
 **0.4.0 已发布（2026-12-16，PR #19，tag `v0.4.0`）**：本地会话接入、`remote on/off`、`install.ps1` + `init` 进入 wheel；200 tests。
 
+**远程就绪检查已完成（2026-12-16）**：`feishu-bridge doctor` 就绪自检、`serve-status.json` 退出遥测、`remote on` autostart 提示、`ensure_serve` 等待 25s 且子进程早退立即失败；真实强杀/重启验证。221 tests。记录见 `docs/record/2026-12-16-remote-readiness.md`。
+
 **下一步（按需）：0.5.0 多 IM / 0.6.0 多 agent**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
