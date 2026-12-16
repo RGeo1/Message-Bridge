@@ -23,7 +23,7 @@ from typing import Callable
 
 from .config import default_state_dir, load_config
 from .control import request as control_request
-from .serve_utils import ensure_serve
+from .serve_utils import ensure_serve, serve_healthy, wait_stopped
 from .setup import SetupState
 
 FEISHU_URL = "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal"
@@ -177,14 +177,31 @@ def run_init(
         return 1
 
     config = load_config(project)
+    if serve_healthy(config):
+        try:
+            confirm = input(
+                "检测到 bridge 正在运行，初始化会重启它（进行中的会话会停止）。"
+                "继续? [y/N]: "
+            ).strip().lower()
+        except EOFError:
+            print("init 需要交互式终端。", file=sys.stderr)
+            return 1
+        if confirm not in {"y", "yes"}:
+            print("已取消初始化。", file=sys.stderr)
+            return 1
     # Restart an existing serve so it picks up the credentials just written.
     try:
         control_request(config.state_dir, "POST", "/shutdown", {}, timeout=5)
-        time.sleep(1.0)
     except SystemExit:
         pass
     except Exception:
         pass
+    if not wait_stopped(config):
+        print(
+            "旧的 bridge serve 尚未退出，请稍后重试或手动 `feishu-bridge stop`。",
+            file=sys.stderr,
+        )
+        return 1
     setup = SetupState(config.state_dir / "setup-state.json")
     setup.start(900)
     if not ensure_serve(config):

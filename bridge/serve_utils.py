@@ -25,6 +25,17 @@ def serve_healthy(config: Config) -> bool:
     return status == 200
 
 
+def wait_stopped(config: Config, timeout_s: float = 10.0) -> bool:
+    from .control import control_path
+
+    deadline = time.time() + max(1.0, timeout_s)
+    while time.time() < deadline:
+        if not serve_healthy(config) and not control_path(config.state_dir).is_file():
+            return True
+        time.sleep(0.5)
+    return False
+
+
 def ensure_serve(config: Config, wait_s: float = 10.0) -> bool:
     if serve_healthy(config):
         return True
