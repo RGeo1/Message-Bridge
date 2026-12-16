@@ -30,10 +30,12 @@
 ## 结构
 
 ```
-bridge/    本地 daemon：飞书长连接 + SDK 会话宿主 + 控制面
-hooks/     （C1 遗留占位；C2 不再使用 hooks）
+bridge/      本地 daemon：飞书长连接 + SDK 会话宿主 + 控制面 + 本地会话 hooks/MCP
+install.ps1  一键安装脚本（venv + init 向导）
+scripts/     开发脚本（C0 spike、Card 2.0 探测）
+hooks/       C1 遗留目录（已清空）；本地会话 hooks 由 `feishu-bridge hooks install` 写入项目
 tests/
-docs/      设计文档与执行记录
+docs/        设计文档、计划与执行记录
 ```
 
 ## 一键安装（新用户）
@@ -65,7 +67,7 @@ feishu-bridge init
 
 > 一键脚本优先安装最新 GitHub Release wheel；没有可用 Release 时回退 main 源码。
 
-## 一条命令配置（仓库分支 / 下一版本）
+## 一条命令配置（0.4.0+）
 
 前提：已完成「新用户快速开始 → 1. 创建飞书自建应用」，并把 App ID/Secret 写入 `.env`。
 
@@ -427,7 +429,7 @@ chat_id = "oc_xxxxxxxx"
 ## 文档
 
 - **总执行计划与阶段记录：`docs/PLAND.md`**（每次阶段推进/发版/PR 合并后更新）
-- 设计：`docs/designs/feishu-dev-bridge.md`（DRAFT，2026-12-12 由 /office-hours 生成）
+- 设计：`docs/designs/feishu-dev-bridge.md`（2026-12-12 由 /office-hours 生成；方案已落地）
 - C0 执行计划：`docs/plans/2026-12-12-c0-plan.md`
 - 决策：`docs/decisions/`（每个决策一份，日期命名）
 - 记录：`docs/record/`（每个阶段一份，日期命名）
@@ -437,7 +439,10 @@ chat_id = "oc_xxxxxxxx"
 - 成功标准：卡片含 2–3 个选项，点选后 Claude 在 15 秒内继续执行；从停下到手机收到卡片 ≤ 10 秒；连续 10 次往返无丢单、无重复执行。
 - KILL 线：**2026-12-19** 前若「停下 → 卡片送达 → 点选 → 续跑」无法连续 10 次 < 15 秒，或卡片回调无法在无公网 IP 下到达本地进程，则降级为单向通知（Approach B）+ SSH/Remote Control 兜底。
 
-## 开发前
+## 开发
 
-1. 先跑 C0：创建飞书自建应用，验证「发卡片 → 手机点按钮 → 本地收到回调」
-2. C0 不通过，不写 bridge 代码
+- 安装：见「安装 → 方式二：仓库 editable（开发）」。
+- 测试：`.venv\Scripts\python.exe -m pytest -q`（当前基线 200 passed）。
+- 打包：`python -m build`；CI 在 PR 上跑 pytest 与 build 两个 job。
+- 文档：阶段推进、发版或 PR 合并后更新 `docs/PLAND.md`，并在 `docs/record/` 补一份记录。
+- 版本单一来源：`bridge/__init__.py` 的 `__version__`。
