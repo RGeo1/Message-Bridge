@@ -8,6 +8,7 @@ import atexit
 import ctypes
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -892,6 +893,105 @@ def cmd_hooks(args: argparse.Namespace) -> int:
     return 0
 
 
+def _serve_healthy(config: Config) -> bool:
+    try:
+        status, _ = control_request(
+            config.state_dir, "GET", "/health", timeout=1.0
+        )
+    except SystemExit:
+        return False
+    except Exception:
+        return False
+    return status == 200
+
+
+def _ensure_serve(config: Config) -> bool:
+    if _serve_healthy(config):
+        return True
+    config.state_dir.mkdir(parents=True, exist_ok=True)
+    log_path = config.state_dir / "serve.log"
+    flags = 0
+    kwargs: dict[str, Any] = {}
+    if os.name == "nt":
+        flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        kwargs["creationflags"] = flags
+    else:
+        kwargs["start_new_session"] = True
+    with log_path.open("a", encoding="utf-8") as log:
+        subprocess.Popen(
+            [sys.executable, "-m", "bridge.main", "serve"],
+            cwd=str(Path.cwd()),
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            **kwargs,
+        )
+    for _ in range(20):
+        time.sleep(0.5)
+        if _serve_healthy(config):
+            return True
+    return False
+
+
+def cmd_remote(args: argparse.Namespace) -> int:
+    project = Path(args.project).expanduser().resolve()
+    state = default_state_dir()
+    action = str(args.action)
+    if action == "toggle":
+        action = "off" if load_mode(state) == "remote" else "on"
+
+    if action == "status":
+        config = load_config(project)
+        print(
+            json.dumps(
+                {
+                    "mode": load_mode(state),
+                    "projects": list_hook_projects(state),
+                    "serve": "running" if _serve_healthy(config) else "stopped",
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    if action == "on":
+        config = load_config(project)
+        if str(project) not in list_hook_projects(state):
+            install_hooks(project)
+        if not config.explicit_chat_id_for(project):
+            print(
+                "提示：该项目尚未绑定飞书群，远程卡片会回退本地；"
+                "请先在群里完成初始化。",
+                file=sys.stderr,
+            )
+        save_mode(state, "remote")
+        apply_hook_mode(state, "remote")
+        serve_ok = _ensure_serve(config)
+        print("远程模式已开启：权限/问题/进度将走飞书。", flush=True)
+        print("计划审批请用 MCP“批准/修改”问题卡。", flush=True)
+        if not serve_ok:
+            print(
+                "警告：bridge serve 未能在 10 秒内就绪，请检查凭证后手动 "
+                "`feishu-bridge serve`。",
+                file=sys.stderr,
+            )
+        print(
+            "请重启本地 Claude Code 会话（`claude --continue`）"
+            "以禁用原生 AskUserQuestion，然后就可以离开。",
+            flush=True,
+        )
+        return 0
+
+    save_mode(state, "local")
+    apply_hook_mode(state, "local")
+    print("本地模式已恢复：hooks 立即停止发飞书，原生权限/进度恢复。", flush=True)
+    print(
+        "建议重启/continue 本地 Claude Code 会话以恢复原生 AskUserQuestion。",
+        flush=True,
+    )
+    return 0
+
+
 def cmd_mode(args: argparse.Namespace) -> int:
     state = default_state_dir()
     action = str(args.action)
@@ -1232,6 +1332,11 @@ def build_parser() -> argparse.ArgumentParser:
     mode = sub.add_parser("mode", help="本地/远程模式：local / remote / status")
     mode.add_argument("action", choices=["local", "remote", "status"])
     mode.set_defaults(func=cmd_mode)
+
+    remote = sub.add_parser("remote", help="一条命令切换远程/本地：on / off / toggle / status")
+    remote.add_argument("action", choices=["on", "off", "toggle", "status"])
+    remote.add_argument("--project", default=".", help="项目根目录")
+    remote.set_defaults(func=cmd_remote)
 
     setup = sub.add_parser("setup", help="一条命令进入配置模式（自动白名单 + 群绑定）")
     setup.add_argument("--ttl", type=int, default=900, help="配置模式有效期（秒）")

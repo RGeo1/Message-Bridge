@@ -1,8 +1,10 @@
+import argparse
 import io
 import json
 from pathlib import Path
 
 import bridge.hook as hook_module
+import bridge.main as main_module
 from bridge.config import Config
 from bridge.hooks_install import apply_mode, install, status, uninstall
 from bridge.hooks_service import HookService
@@ -152,6 +154,38 @@ def test_hook_cli_local_mode_skips_bridge(monkeypatch, capsys):
 
     assert hook_module.main(["pretooluse"]) == 0
     assert capsys.readouterr().out == ""
+
+
+def test_remote_on_off_switches_mode(tmp_path: Path, monkeypatch):
+    state = tmp_path / "state"
+    project = tmp_path / "project"
+    project.mkdir()
+    config = Config(
+        "app", "secret", state, project_chats={str(project): "oc_1"}
+    )
+    monkeypatch.setattr(main_module, "default_state_dir", lambda: state)
+    monkeypatch.setattr(main_module, "load_config", lambda path: config)
+    monkeypatch.setattr(
+        main_module, "list_hook_projects", lambda state_dir: [str(project)]
+    )
+    monkeypatch.setattr(main_module, "apply_hook_mode", lambda state_dir, mode: None)
+    monkeypatch.setattr(main_module, "_ensure_serve", lambda config: True)
+
+    assert (
+        main_module.cmd_remote(
+            argparse.Namespace(action="on", project=str(project))
+        )
+        == 0
+    )
+    assert load_mode(state) == "remote"
+
+    assert (
+        main_module.cmd_remote(
+            argparse.Namespace(action="off", project=str(project))
+        )
+        == 0
+    )
+    assert load_mode(state) == "local"
 
 
 def test_mode_roundtrip(tmp_path: Path):

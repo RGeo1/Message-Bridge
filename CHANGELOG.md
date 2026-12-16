@@ -13,6 +13,8 @@ All notable changes to this project are documented here.
   `feishu-bridge mode local|remote|status` switches modes; strict remote denies
   native AskUserQuestion and requires restarting/continuing the local session.
 - `hook_timeout_s` config (default 1800s) and `POST /hook` loopback endpoint.
+- `feishu-bridge remote on|off|toggle|status`: one command to install hooks (if
+  needed), ensure serve is running, and switch local/remote mode.
 
 ### Known limitations
 

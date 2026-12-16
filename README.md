@@ -221,10 +221,9 @@ feishu-bridge setup
 feishu-bridge setup-status
 
 # 本地 Claude Code 会话接入（远程 HITL）
-feishu-bridge hooks install --project "E:\项目\Python项目\我的项目"
-feishu-bridge mode remote   # 离开电脑前
-feishu-bridge mode local    # 回到电脑后
-feishu-bridge mode status
+feishu-bridge remote on     # 离开电脑前（自动安装 hooks、启动 serve、切远程）
+feishu-bridge remote off    # 回到电脑后
+feishu-bridge remote status
 
 # 常驻：一个飞书长连接，托管多个 Claude 会话
 feishu-bridge serve
@@ -289,17 +288,32 @@ feishu-bridge autostart off
 
 适合：你正在本地 Claude Code（PyCharm/终端）开发，临时离开（健身、会议）后仍想用飞书处理 HITL。
 
-**安装（每个项目一次）**
+**最简单用法：两条命令**
+
+```powershell
+feishu-bridge remote on    # 离开电脑前，在项目目录执行
+# 重启/继续本地 Claude Code 会话：claude --continue
+# ...去健身...
+feishu-bridge remote off   # 回来后
+# 再重启/继续一次，恢复原生弹窗
+```
+
+每一步为什么需要：
+
+| 步骤 | 原因 |
+|---|---|
+| `remote on` | 自动为当前项目安装 hooks/MCP（如果还没装）、确保 `serve` 在跑、切到远程模式，并把原生 AskUserQuestion 加入禁用列表 |
+| 重启/`claude --continue` | hooks 和 `permissions.deny` 只在 Claude Code 启动时读取；不重启的话原生问题弹窗仍会出现 |
+| `remote off` | 立即切回本地模式：hooks 停止发飞书、移除 AskUserQuestion 禁用 |
+| 再重启一次 | 让原生 AskUserQuestion 恢复；不重启也能继续用本地权限/进度，只是问题仍走 MCP |
+
+`remote on` 会自动启动 `serve`（写日志到状态目录 `serve.log`）；`remote status` 可看模式、项目、serve 状态。`remote toggle` 在 on/off 间切换。
+
+**高级命令**
 
 ```powershell
 feishu-bridge hooks install --project "E:\项目\Python项目\我的项目"
-```
-
-然后重启该项目里的 Claude Code 会话（hooks 在启动时加载）。安装会合并项目 `.claude/settings.json` 和 `.mcp.json`，自动备份；`feishu-bridge hooks uninstall --project <目录>` 可移除。
-
-**模式**
-
-```powershell
+feishu-bridge hooks uninstall --project <目录>
 feishu-bridge mode local|remote|status
 ```
 
@@ -308,7 +322,6 @@ feishu-bridge mode local|remote|status
 | `local`（默认） | hooks 直接放行；原生权限/问题/计划弹窗；**不发飞书提醒** |
 | `remote` | 权限走飞书卡；问题走 `mcp__bridge__ask_user`（原生 AskUserQuestion 被禁用）；进度走飞书 |
 
-- 切到 `remote` 后需重启/`claude --continue` 本地 Claude Code 会话（AskUserQuestion 禁用是启动快照）；权限/进度 hook 即时生效。
 - `auto` / `bypassPermissions` / `dontAsk` 仍然尊重本地自动处理，不发权限卡；要远程权限确认请用 default/manual 模式。
 - **原生 plan 弹窗无法远程**：远程模式请用 MCP 问题卡“批准/修改”，或改用 `/run` 托管会话。
 - 远程模式暂不支持停止本地会话。

@@ -2,7 +2,7 @@
 
 - 日期：2026-12-16
 - 结论：**PASS，PR #17 已合并；原生计划弹窗不可远程**
-- 测试：196 passed
+- 测试：197 passed
 
 ## 场景
 
@@ -25,6 +25,7 @@
 
 - **local（默认）**：hook CLI 直接退出；原生权限/问题/计划弹窗；不发飞书卡；进度也关闭。
 - **remote**：hook CLI 转发到 bridge；权限卡、MCP 问题卡、进度卡；项目设置 `permissions.deny` 禁用原生 AskUserQuestion；每次输入注入 MCP 指令。
+- **一条命令**：`feishu-bridge remote on` 自动安装 hooks（如未安装）、确保 serve 运行、切远程；`remote off` 切回本地。`remote status/toggle` 可查/切换。切换后仍需重启/continue 本地会话以应用 AskUserQuestion 禁用。
 - 模式保存在 `mode.json`；`feishu-bridge mode local|remote|status` 切换。
 - AskUserQuestion 禁用是项目设置在启动时快照，因此切换模式后需重启/`claude --continue` 本地会话；权限/进度 hook 即时生效。
 - `auto` / `bypassPermissions` / `dontAsk` 仍尊重本地自动处理，不发权限卡；远程权限确认用 default/manual。
@@ -59,5 +60,5 @@
 
 ## 测试
 
-- `tests/test_hooks.py`：安装/卸载、mode、hook CLI 映射、本地模式跳过、UserPromptSubmit 注入、特殊工具。
-- 194 passed。
+- `tests/test_hooks.py`：安装/卸载、mode、remote on/off、hook CLI 映射、本地模式跳过、UserPromptSubmit 注入、特殊工具。
+- 197 passed。
