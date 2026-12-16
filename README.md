@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：0.3.1 已发布；main 已合并**本地 Claude Code 会话接入**（hooks + MCP、local/remote 模式，Unreleased）。包含手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。196 tests。下一步发布新版本或按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
+**状态**：0.3.1 已发布；main 已合并**本地 Claude Code 会话接入**（hooks + MCP、local/remote 模式，Unreleased），并提供 `remote on/off` 一条命令切换。包含手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。197 tests。下一步发布新版本或按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
 
 ## 目标
 
@@ -291,7 +291,8 @@ feishu-bridge autostart off
 **最简单用法：两条命令**
 
 ```powershell
-feishu-bridge remote on    # 离开电脑前，在项目目录执行
+# 在项目目录执行；不在项目目录时加 --project "E:\项目\..."
+feishu-bridge remote on    # 离开电脑前
 # 重启/继续本地 Claude Code 会话：claude --continue
 # ...去健身...
 feishu-bridge remote off   # 回来后
