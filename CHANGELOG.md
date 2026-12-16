@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.4.1] — 2026-12-17
+
 ### Added
 
 - `feishu-bridge doctor`: readiness self-check for remote HITL (credentials,

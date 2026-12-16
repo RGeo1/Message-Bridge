@@ -32,7 +32,9 @@
 
 **远程就绪检查已完成（2026-12-16）**：`feishu-bridge doctor` 就绪自检、`serve-status.json` 退出遥测、`remote on` autostart 提示、`ensure_serve` 等待 25s 且子进程早退立即失败；真实强杀/重启验证。224 tests。记录见 `docs/record/2026-12-16-remote-readiness.md`。
 
-**下一步（按需）：0.5.0 多 IM / 0.6.0 多 agent**。详见 `docs/PLAND.md` 4.1。
+**0.4.1 发版中（2026-12-17，`release/0.4.1`）**：`doctor` 自检与 serve 退出遥测进入 wheel；224 tests。合并后打 tag `v0.4.1` 并创建 GitHub Release。
+
+**下一步：合并 0.4.1 并发 Release；之后按需 0.5.0 多 IM / 0.6.0 多 agent**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
 
