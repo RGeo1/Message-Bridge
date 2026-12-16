@@ -10,7 +10,6 @@ autostart off (no self-healing after a reboot or crash).
 from __future__ import annotations
 
 import json
-import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -101,6 +100,7 @@ def collect_checks(
         mode = load_mode(config.state_dir)
     if hook_projects is None:
         hook_projects = list_projects(config.state_dir)
+    probed_autostart = autostart_enabled is None
     if autostart_enabled is None:
         autostart_enabled = autostart_mod.enabled(config.state_dir)
 
@@ -198,7 +198,7 @@ def collect_checks(
             )
         )
 
-    if os.name != "nt":
+    if probed_autostart and not autostart_mod.available():
         autostart_detail = "仅支持 Windows，当前平台不可用"
         autostart_status_value = WARN
     elif autostart_enabled:

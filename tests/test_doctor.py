@@ -183,6 +183,20 @@ def test_clean_previous_exit_is_ok(tmp_path: Path):
     assert _statuses(report)["上次退出"] == OK
 
 
+def test_probe_reports_unsupported_platform(tmp_path: Path, monkeypatch):
+    project = _project(tmp_path)
+    config = _config(tmp_path / "state", project)
+    monkeypatch.setattr("bridge.doctor.autostart_mod.available", lambda: False)
+
+    report = collect_checks(config, project, health=True, mode="local")
+
+    autostart_check = next(
+        check for check in report.checks if check.name == "autostart"
+    )
+    assert autostart_check.status == WARN
+    assert "仅支持 Windows" in autostart_check.detail
+
+
 def test_autostart_off_warns(tmp_path: Path):
     project = _project(tmp_path)
     config = _config(tmp_path / "state", project)
