@@ -1,0 +1,62 @@
+"""Start/check the local bridge serve process."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from .config import Config
+from .control import request as control_request
+
+
+def serve_healthy(config: Config) -> bool:
+    try:
+        status, _ = control_request(
+            config.state_dir, "GET", "/health", timeout=1.0
+        )
+    except SystemExit:
+        return False
+    except Exception:
+        return False
+    return status == 200
+
+
+def wait_stopped(config: Config, timeout_s: float = 10.0) -> bool:
+    from .control import control_path
+
+    deadline = time.time() + max(1.0, timeout_s)
+    while time.time() < deadline:
+        if not serve_healthy(config) and not control_path(config.state_dir).is_file():
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def ensure_serve(config: Config, wait_s: float = 10.0) -> bool:
+    if serve_healthy(config):
+        return True
+    config.state_dir.mkdir(parents=True, exist_ok=True)
+    log_path = config.state_dir / "serve.log"
+    kwargs: dict[str, Any] = {}
+    if os.name == "nt":
+        kwargs["creationflags"] = 0x00000008 | 0x00000200
+    else:
+        kwargs["start_new_session"] = True
+    with log_path.open("a", encoding="utf-8") as log:
+        subprocess.Popen(
+            [sys.executable, "-m", "bridge.main", "serve"],
+            cwd=str(Path.cwd()),
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            **kwargs,
+        )
+    deadline = time.time() + max(2.0, wait_s)
+    while time.time() < deadline:
+        time.sleep(0.5)
+        if serve_healthy(config):
+            return True
+    return False
