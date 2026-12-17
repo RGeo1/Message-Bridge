@@ -1,3 +1,5 @@
+import json
+
 from bridge.router import (
     multi_card,
     multi_question_card,
@@ -164,6 +166,17 @@ def test_select_option_keeps_long_text():
     assert selects
     contents = [option["text"]["content"] for option in selects[0]["options"]]
     assert long_option in contents
+
+
+def test_multi_question_card_stays_under_feishu_limit():
+    questions = [
+        {"question": "问" * 2500, "options": ["选" * 100] * 5}
+        for _ in range(5)
+    ]
+    card = multi_question_card("demo", "pid13", questions)
+    size = len(json.dumps(card, ensure_ascii=False).encode("utf-8"))
+    assert size < 30 * 1024
+    assert "问" * 1000 in _card_text(card)
 
 
 def test_plan_card_keeps_long_plan():

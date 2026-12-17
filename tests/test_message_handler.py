@@ -221,6 +221,15 @@ def test_run_force_starts_new_session_when_local_active(tmp_path: Path):
     assert "新会话" in transport.sent[0][1]
 
 
+def test_run_force_prefix_requires_word_boundary(tmp_path: Path):
+    _, manager, transport, handler = _setup(
+        tmp_path, local_active=lambda project: True
+    )
+    handler(_payload(content=json.dumps({"text": "@_user_1 /run --forceful 任务"})))
+    assert manager.submitted == []
+    assert "--force" in transport.sent[0][1]
+
+
 def test_run_without_task_shows_usage(tmp_path: Path):
     _, manager, transport, handler = _setup(tmp_path)
     handler(_payload(content=json.dumps({"text": "@_user_1 /run"})))

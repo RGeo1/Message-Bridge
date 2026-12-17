@@ -199,7 +199,7 @@ def make_message_handler(
 
         if command.name == "run":
             raw_task = command.arg.strip()
-            force = raw_task.startswith("--force")
+            force = raw_task == "--force" or raw_task.startswith("--force ")
             if force:
                 raw_task = raw_task[len("--force"):].strip()
             task = raw_task

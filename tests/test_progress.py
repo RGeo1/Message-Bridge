@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from bridge.config import Config
-from bridge.progress import ProgressController, ProgressPrefs
+from bridge.progress import ProgressController, ProgressPrefs, text_chunks
 
 
 class FakeTransport:
@@ -262,9 +262,16 @@ def test_finish_sends_full_reply_as_text_when_long(tmp_path: Path):
     card_text = _text(transport.cards[-1][1])
     assert "分条发送" in card_text
     assert transport.texts
-    sent = "\n".join(text for _, text in transport.texts)
+    sent = "".join(text for _, text in transport.texts)
     assert sent == detail
     assert all(len(text) <= 3500 for _, text in transport.texts)
+
+
+def test_text_chunks_preserves_blank_lines():
+    text = ("a" * 50 + "\n\n") * 100
+    chunks = text_chunks(text, 60)
+    assert "".join(chunks) == text
+    assert all(len(chunk) <= 60 for chunk in chunks)
 
 
 def test_finish_keeps_long_but_card_sized_detail(tmp_path: Path):
