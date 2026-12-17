@@ -277,9 +277,11 @@ def multi_question_card(
     if error:
         elements.append(grey(error))
 
+    context_chars = min(len(context or ""), MAX_CONTEXT_CHARS)
+    budget = max(1500, TOTAL_QUESTION_BUDGET - context_chars)
     per_question_limit = min(
         MAX_PER_QUESTION_CHARS,
-        max(300, TOTAL_QUESTION_BUDGET // max(1, len(questions))),
+        max(300, budget // max(1, len(questions))),
     )
     for q_index, question in enumerate(questions):
         options = list(question.get("options") or [])

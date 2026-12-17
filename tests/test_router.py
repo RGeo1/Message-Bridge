@@ -198,6 +198,18 @@ def test_multi_question_card_stays_under_feishu_limit():
     assert "问" * 1000 in _card_text(card)
 
 
+def test_multi_question_card_with_context_stays_under_limit():
+    questions = [
+        {"question": "问" * 2500, "options": ["选" * 100] * 5}
+        for _ in range(5)
+    ]
+    card = multi_question_card(
+        "demo", "pid14", questions, context="上" * 1500
+    )
+    size = len(json.dumps(card, ensure_ascii=False).encode("utf-8"))
+    assert size < 30 * 1024
+
+
 def test_plan_card_keeps_long_plan():
     plan = "步" * 2500
     card = plan_card("demo", "pid12", plan)
