@@ -33,6 +33,20 @@ HELP_TOPICS: dict[str, dict[str, Any]] = {
             "完成后会收到「完成/出错」卡。",
         ],
     },
+    "say": {
+        "title": "/say 注入当前本地会话",
+        "usage": "/say <文字>",
+        "summary": "把这句话发给正在运行的本地 Claude Code 会话，让它继续执行。",
+        "examples": [
+            "@机器人 /say 继续，把 0.4.3 发布完",
+            "@机器人 /say 先停下来，告诉我现在的状态",
+        ],
+        "notes": [
+            "只对同一台机器上、项目目录匹配的交互式会话生效；没有活跃会话会报错。",
+            "实验性：依赖 Claude Code 内部会话通道，升级后可能失效。",
+            "首次投递可能需要在本地窗口点一次「允许」。",
+        ],
+    },
     "sessions": {
         "title": "/sessions 查看会话",
         "usage": "/sessions",
@@ -87,7 +101,7 @@ HELP_TOPICS: dict[str, dict[str, Any]] = {
     },
 }
 
-_ORDER = ["run", "sessions", "stop", "progress", "bind", "help"]
+_ORDER = ["run", "say", "sessions", "stop", "progress", "bind", "help"]
 
 
 def _topic_elements(topic: dict[str, Any]) -> list[dict[str, Any]]:

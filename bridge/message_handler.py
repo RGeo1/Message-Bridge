@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
+from . import peer_session
 from .commands import HELP_TEXT, MAX_TASK_CHARS, parse_command
 from .config import PROGRESS_MODES, PROGRESS_STYLES, Config
 from .feishu import FeishuTransport
@@ -70,6 +71,7 @@ def make_message_handler(
     onboarding: Any = None,
     setup: Any = None,
     local_active: Callable[[str], bool] | None = None,
+    peer_deliver: Callable[[str, str], str] | None = None,
 ) -> Callable[[MessagePayload], None]:
     def reply(chat_id: str, text: str) -> None:
         try:
@@ -227,6 +229,26 @@ def make_message_handler(
             short_id = str(record.get("id") or "")[:8]
             display = str(record.get("display_name") or project_name)
             reply(chat_id, f"已提交（新会话，独立于本地窗口）：{display}（{short_id}）")
+            return
+
+        if command.name == "say":
+            text = command.arg.strip()
+            if not text:
+                reply(chat_id, "用法：/say <要发给本地会话的文字>")
+                return
+            if len(text) > MAX_TASK_CHARS:
+                reply(
+                    chat_id,
+                    f"消息太长：{len(text)} 字符，上限 {MAX_TASK_CHARS}。",
+                )
+                return
+            deliver = peer_deliver or peer_session.deliver
+            try:
+                label = deliver(project, text)
+            except peer_session.PeerError as exc:
+                reply(chat_id, f"注入失败：{exc}")
+                return
+            reply(chat_id, f"已发送到本地会话（{label}），等待它继续执行。")
             return
 
         if command.name == "sessions":

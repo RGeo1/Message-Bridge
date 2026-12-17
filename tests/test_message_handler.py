@@ -90,7 +90,7 @@ class FakeProgress:
         self.resets += 1
 
 
-def _setup(tmp_path: Path, progress=None, local_active=None):
+def _setup(tmp_path: Path, progress=None, local_active=None, peer_deliver=None):
     project = tmp_path / "demo"
     project.mkdir()
     config = Config(
@@ -110,6 +110,7 @@ def _setup(tmp_path: Path, progress=None, local_active=None):
         deduper,
         progress=progress,
         local_active=local_active,
+        peer_deliver=peer_deliver,
     )
     return project, manager, transport, handler
 
@@ -228,6 +229,37 @@ def test_run_force_prefix_requires_word_boundary(tmp_path: Path):
     handler(_payload(content=json.dumps({"text": "@_user_1 /run --forceful 任务"})))
     assert manager.submitted == []
     assert "--force" in transport.sent[0][1]
+
+
+def test_say_delivers_to_local_session(tmp_path: Path):
+    calls: list[tuple[str, str]] = []
+
+    def deliver(project: str, text: str) -> str:
+        calls.append((project, text))
+        return "abcd1234"
+
+    project, _, transport, handler = _setup(tmp_path, peer_deliver=deliver)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /say 继续执行"})))
+    assert calls == [(str(project), "继续执行")]
+    assert "已发送到本地会话" in transport.sent[0][1]
+
+
+def test_say_reports_injection_failure(tmp_path: Path):
+    from bridge.peer_session import PeerError
+
+    def deliver(project: str, text: str) -> str:
+        raise PeerError("该项目没有活跃的本地 Claude 会话")
+
+    _, _, transport, handler = _setup(tmp_path, peer_deliver=deliver)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /say 继续"})))
+    assert "注入失败" in transport.sent[0][1]
+    assert "没有活跃" in transport.sent[0][1]
+
+
+def test_say_without_text_shows_usage(tmp_path: Path):
+    _, _, transport, handler = _setup(tmp_path)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /say"})))
+    assert "用法" in transport.sent[0][1]
 
 
 def test_run_without_task_shows_usage(tmp_path: Path):
