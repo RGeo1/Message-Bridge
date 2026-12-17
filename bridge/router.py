@@ -33,6 +33,9 @@ MAX_QUESTION_CHARS = 2000
 MAX_PER_QUESTION_CHARS = 2000
 MAX_PLAN_CHARS = 3000
 MAX_CARD_DETAIL = 1500
+# Total question text in one multi-question card, so the card JSON stays well
+# under Feishu's 30KB cap (5 x 2000 CJK chars alone would be ~42KB).
+TOTAL_QUESTION_BUDGET = 5000
 
 
 def summarize_tool_input(tool_name: str, tool_input: dict[str, Any], limit: int = 400) -> tuple[str, bool]:
@@ -253,6 +256,10 @@ def multi_question_card(
     if error:
         elements.append(grey(error))
 
+    per_question_limit = min(
+        MAX_PER_QUESTION_CHARS,
+        max(300, TOTAL_QUESTION_BUDGET // max(1, len(questions))),
+    )
     for q_index, question in enumerate(questions):
         options = list(question.get("options") or [])
         multi = bool(question.get("multi_select"))
@@ -268,7 +275,7 @@ def multi_question_card(
         elements.append(
             md(
                 f"**Q{q_index + 1}. "
-                f"{_safe(str(question.get('question') or ''), MAX_PER_QUESTION_CHARS)}**"
+                f"{_safe(str(question.get('question') or ''), per_question_limit)}**"
             )
         )
         if multi:

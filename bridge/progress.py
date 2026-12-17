@@ -48,8 +48,10 @@ def text_chunks(text: str, size: int = TEXT_CHUNK_CHARS) -> list[str]:
         cut = remaining.rfind("\n", 0, size)
         if cut < size // 2:
             cut = size
+        else:
+            cut += 1  # keep the newline with this chunk
         chunks.append(remaining[:cut])
-        remaining = remaining[cut:].lstrip("\n")
+        remaining = remaining[cut:]
     return chunks
 
 
