@@ -1,4 +1,4 @@
-from bridge.redact import redact_text
+from bridge.redact import redact_secrets, redact_text
 
 
 def test_code_fence_is_removed():
@@ -19,6 +19,16 @@ def test_truncation_marks_text():
     text, changed = redact_text("x" * 50, limit=10)
     assert changed is True
     assert text.endswith("…（已截断，完整内容见本地会话）")
+
+
+def test_redact_secrets_keeps_code_and_truncation_intact():
+    fake = "sk-" + "b" * 12
+    source = f"说明\n```python\nprint('hi')\n```\nkey={fake}\n" + "尾" * 300
+    text, changed = redact_secrets(source)
+    assert changed is True
+    assert "print('hi')" in text
+    assert fake not in text
+    assert text.endswith("尾" * 300)
 
 
 def test_clean_text_is_unchanged():

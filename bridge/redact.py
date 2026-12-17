@@ -26,6 +26,19 @@ SECRET_PREFIXES = [
 DEFAULT_LIMIT = 800
 
 
+def redact_secrets(text: str | None) -> tuple[str, bool]:
+    """Redact secrets only, leaving code and the rest of the text intact."""
+    if not text:
+        return "", False
+    changed = False
+    text, count = SECRET_ASSIGNMENT.subn(r"\1=[已脱敏]", text)
+    changed = changed or count > 0
+    for pattern in SECRET_PREFIXES:
+        text, count = pattern.subn("[已脱敏]", text)
+        changed = changed or count > 0
+    return text, changed
+
+
 def redact_text(text: str | None, limit: int = DEFAULT_LIMIT) -> tuple[str, bool]:
     """Return (safe_text, changed). `changed` is True when anything was removed."""
     if not text:
@@ -36,12 +49,8 @@ def redact_text(text: str | None, limit: int = DEFAULT_LIMIT) -> tuple[str, bool
         text = CODE_FENCE.sub("[代码块已省略]", text)
         changed = True
 
-    text, count = SECRET_ASSIGNMENT.subn(r"\1=[已脱敏]", text)
-    changed = changed or count > 0
-
-    for pattern in SECRET_PREFIXES:
-        text, count = pattern.subn("[已脱敏]", text)
-        changed = changed or count > 0
+    text, secrets_changed = redact_secrets(text)
+    changed = changed or secrets_changed
 
     text = text.strip()
     if len(text) > limit:

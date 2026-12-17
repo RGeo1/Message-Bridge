@@ -213,7 +213,7 @@ class HookService:
                 )
         elif event == "Stop":
             detail = str(payload.get("last_assistant_message") or "")
-            session.reporter.finish(False, detail[:300])
+            session.reporter.finish(False, detail)
             with self._lock:
                 self._sessions.pop(str(payload.get("session_id") or "unknown"), None)
         return {"action": "ok"}

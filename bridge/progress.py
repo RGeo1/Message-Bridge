@@ -28,11 +28,29 @@ from typing import Callable
 from . import activity
 from .config import PROGRESS_MODES, PROGRESS_STYLES, Config
 from .feishu import FeishuTransport
-from .router import progress_card, summarize_tool_input
+from .redact import redact_secrets
+from .router import MAX_CARD_DETAIL, progress_card, summarize_tool_input
 
 PREFS_FILE_NAME = "progress-prefs.json"
 MILESTONE_MIN_GAP_S = 10.0
 BACKOFF_FACTOR = 1.5
+TEXT_CHUNK_CHARS = 3500
+
+
+def text_chunks(text: str, size: int = TEXT_CHUNK_CHARS) -> list[str]:
+    """Split text into Feishu-sized chunks, preferring newline boundaries."""
+    chunks: list[str] = []
+    remaining = text
+    while remaining:
+        if len(remaining) <= size:
+            chunks.append(remaining)
+            break
+        cut = remaining.rfind("\n", 0, size)
+        if cut < size // 2:
+            cut = size
+        chunks.append(remaining[:cut])
+        remaining = remaining[cut:].lstrip("\n")
+    return chunks
 
 
 @dataclass
@@ -298,6 +316,8 @@ class ProgressReporter:
         if self.controller.mode == "off":
             return False
         state = "出错" if is_error else "完成"
+        long_detail = len(detail) > MAX_CARD_DETAIL
+        card_detail = "完整回复较长，已分条发送。" if long_detail else detail
         card = progress_card(
             self.project_name,
             self.label,
@@ -306,7 +326,7 @@ class ProgressReporter:
             list(self.actions),
             self.tool_count,
             style=self.controller.style,
-            detail=detail,
+            detail=card_detail,
             template="red" if is_error else "green",
             title_prefix=state,
         )
@@ -317,4 +337,11 @@ class ProgressReporter:
             return False
         self.last_sent = self.controller.clock()
         print(f"[bridge] progress finished error={is_error}", flush=True)
+        if long_detail:
+            safe_detail, _ = redact_secrets(detail)
+            for chunk in text_chunks(safe_detail):
+                try:
+                    self.transport.send_text(self.chat_id, chunk)  # type: ignore[union-attr]
+                except Exception as exc:
+                    print(f"[bridge] full reply chunk failed: {exc}", flush=True)
         return True

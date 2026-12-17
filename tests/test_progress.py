@@ -8,6 +8,7 @@ from bridge.progress import ProgressController, ProgressPrefs
 class FakeTransport:
     def __init__(self):
         self.cards: list[tuple[str, dict]] = []
+        self.texts: list[tuple[str, str]] = []
         self.fail = False
 
     def send_card(self, chat_id: str, card: dict) -> str:
@@ -15,6 +16,11 @@ class FakeTransport:
             raise RuntimeError("feishu down")
         self.cards.append((chat_id, card))
         return f"om_{len(self.cards)}"
+
+    def send_text(self, chat_id: str, text: str) -> None:
+        if self.fail:
+            raise RuntimeError("feishu down")
+        self.texts.append((chat_id, text))
 
     def update_card(self, message_id: str, card: dict) -> None:
         pass
@@ -242,6 +248,36 @@ def test_finish_sends_terminal_card(tmp_path: Path):
     text = _text(transport.cards[-1][1])
     assert "出错" in text
     assert "boom" in text
+
+
+def test_finish_sends_full_reply_as_text_when_long(tmp_path: Path):
+    controller, transport, clock, _ = _controller(tmp_path)
+    reporter = controller.make_reporter("demo", "demo · abcd", "oc_1")
+    reporter.start()
+
+    detail = "\n".join(f"第 {index} 行内容" for index in range(600))
+    clock.advance(10)
+    assert reporter.finish(False, detail) is True
+
+    card_text = _text(transport.cards[-1][1])
+    assert "分条发送" in card_text
+    assert transport.texts
+    sent = "\n".join(text for _, text in transport.texts)
+    assert sent == detail
+    assert all(len(text) <= 3500 for _, text in transport.texts)
+
+
+def test_finish_keeps_long_but_card_sized_detail(tmp_path: Path):
+    controller, transport, clock, _ = _controller(tmp_path)
+    reporter = controller.make_reporter("demo", "demo · abcd", "oc_1")
+    reporter.start()
+
+    detail = "x" * 1400
+    clock.advance(10)
+    assert reporter.finish(False, detail) is True
+
+    assert detail in _text(transport.cards[-1][1])
+    assert transport.texts == []
 
 
 def test_send_failure_is_swallowed(tmp_path: Path):
