@@ -440,7 +440,7 @@ def make_action_handler(
                     else:
                         indices = [selected] if isinstance(selected, int) else []
                     labels = [
-                        redact_text(str(options[index]), 20)[0]
+                        redact_text(str(options[index]), 80)[0]
                         for index in indices
                         if isinstance(index, int) and 0 <= index < len(options)
                     ]
@@ -541,7 +541,7 @@ def make_action_handler(
                     selected = list(toggled.payload.get("selected") or [])
                     options = toggled.payload.get("options") or []
                     labels = [
-                        redact_text(str(options[index]), 20)[0]
+                        redact_text(str(options[index]), 80)[0]
                         for index in selected
                         if isinstance(index, int) and 0 <= index < len(options)
                     ]
@@ -635,7 +635,7 @@ def make_action_handler(
                 options = picked.payload.get("options") or []
                 label = ""
                 if isinstance(selected, int) and 0 <= selected < len(options):
-                    label = redact_text(str(options[selected]), 20)[0]
+                    label = redact_text(str(options[selected]), 80)[0]
                 content = f"已选择：{label}" if label else "已选择"
                 send_notice(f"{content}（输入内容保留，请继续填写后提交）")
                 return {

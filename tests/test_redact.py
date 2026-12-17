@@ -18,7 +18,7 @@ def test_secret_assignment_is_redacted():
 def test_truncation_marks_text():
     text, changed = redact_text("x" * 50, limit=10)
     assert changed is True
-    assert text.endswith("…（已截断）")
+    assert text.endswith("…（已截断，完整内容见本地会话）")
 
 
 def test_clean_text_is_unchanged():
