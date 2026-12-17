@@ -40,7 +40,7 @@
 
 **`/say` 注入当前本地会话（2026-12-17，PR #27 已合并）**：通过 Claude Code 内部会话登记与认证管道把消息注入正在运行的本地会话；失败明确报错；244 tests。记录见 `docs/record/2026-12-17-say-inject.md`。
 
-**0.4.3 发版中（2026-12-17，`release/0.4.3`）**：`/say` 进入 wheel；244 tests。合并后打 tag `v0.4.3` 并创建 GitHub Release。
+**0.4.3 已发布（2026-12-17，PR #28，tag `v0.4.3`）**：`/say` 进入 wheel；244 tests。记录见 `docs/record/2026-12-17-0.4.3-release.md`。
 
 **下一步（按需）：0.5.0 多 IM（暂不开发）/ 0.6.0 多 agent**。详见 `docs/PLAND.md` 4.1。
 
