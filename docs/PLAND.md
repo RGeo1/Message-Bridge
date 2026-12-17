@@ -4,8 +4,8 @@
 > 每次阶段推进、发版、重要决策或 PR 合并后必须更新本文件（约束见 CLAUDE.md）。
 
 最后更新：2026-12-17
-当前版本：0.4.1（发版中，包含 `doctor` 就绪自检与 serve 退出遥测）
-当前分支：`release/0.4.1`（基于 `main` @ `a7544b6`）
+当前版本：0.4.1（已发布，tag `v0.4.1`，GitHub Release 含 wheel/sdist）
+当前分支：`main` @ `0e3369d`
 
 ---
 
@@ -69,15 +69,15 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | 0.4.1（发版中） |
-| 分支 / HEAD | `release/0.4.1`（基于 `main` @ `a7544b6`） |
-| 远程 | 分支未推送 |
-| CI | 发版分支待跑；本地 224 tests 全绿 |
+| 当前版本 | 0.4.1（已发布；tag `v0.4.1`） |
+| 分支 / HEAD | `main` @ `0e3369d` |
+| 远程 | `origin/main` 同步；`v0.4.1` 已推送 |
+| CI | green（PR #22：pytest 35s + build 29s） |
 | 本地测试 | 224 passed |
-| 工作区 | 版本/文档更新，待提交 |
-| 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C）、#9（Card 2.0）、#10（0.2.0 发版）、#11（帮助卡）、#12（群内初始化）、#13（0.3.0 分发）、#14（新用户文档）、#15（一条命令配置）、#16（0.3.1 发版）、#17（本地会话接入）、#18（一条命令安装/切换）、#19（0.4.0 发版）、#20（文档同步）、#21（远程就绪检查） |
+| 工作区 | 同步状态文档更新，待提交 |
+| 已合并 PR | #1（0.1.0）、#2（多问题卡）、#3（每题自由补充）、#4（场景覆盖）、#5（输入保留）、#6（Phase A）、#7（Phase B）、#8（Phase C）、#9（Card 2.0）、#10（0.2.0 发版）、#11（帮助卡）、#12（群内初始化）、#13（0.3.0 分发）、#14（新用户文档）、#15（一条命令配置）、#16（0.3.1 发版）、#17（本地会话接入）、#18（一条命令安装/切换）、#19（0.4.0 发版）、#20（文档同步）、#21（远程就绪检查）、#22（0.4.1 发版） |
 | 运行形态 | `bridge serve` + Card 2.0 + 群内初始化 + 本地会话 local/remote 模式 + 一条命令安装/切换 + 自适应进度 + `doctor` 就绪自检 + serve 退出遥测 |
-| 当前阶段 | 0.4.1 发版中（`doctor` 就绪自检 + serve 退出遥测）；之后按需 0.5.0 多 IM |
+| 当前阶段 | 0.4.1 已发布（`doctor` 就绪自检 + serve 退出遥测）；之后按需 0.5.0 多 IM（暂不开发） |
 
 ### 4.1 恢复上下文（重置会话后从这里开始）
 
@@ -91,7 +91,7 @@
 - 配置模式：15 分钟、单操作人、首个 @bot 发送者自动加入白名单，首个绑定完成后结束；跨进程状态已修复。
 - **0.4.0 已发布**：PR #19 合并（`ce55723`），tag `v0.4.0`，GitHub Release 含 wheel/sdist。
 - **远程就绪检查与 serve 可靠性（2026-12-16）**：`feishu-bridge doctor` 就绪自检、`serve-status.json` 退出遥测、`remote on` autostart 提示、`ensure_serve` 等待 25s 且子进程早退立即失败；真实强杀/重启验证通过。记录见 `docs/record/2026-12-16-remote-readiness.md`。
-- **0.4.1 发版中**：`doctor` 自检与 serve 退出遥测进入 wheel；合并后打 tag `v0.4.1` 并创建 GitHub Release。
+- **0.4.1 已发布**：PR #22 合并（`0e3369d`），tag `v0.4.1`，GitHub Release 含 wheel/sdist。
 - **下一步（按需）**：0.5.0 多 IM / 0.6.0 多 agent；多 IM 暂不开发；无紧急任务。
 - 安装：GitHub Release 的 `feishu_develop_bridge-0.4.1-py3-none-any.whl`，需要 Python 3.14+。
 - 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。
@@ -142,7 +142,7 @@
 | 2026-12-16 | 一条命令安装 | `install.ps1` + `feishu-bridge init` 交互向导 | PASS，PR #18（200 tests） | `docs/record/2026-12-16-one-command-install.md` |
 | 2026-12-16 | 0.4.0 发版 | 本地会话接入 + 一条命令安装/切换 | PASS，PR #19 + `v0.4.0` Release | `2026-12-16-0.4.0-release.md` |
 | 2026-12-16 | 远程就绪检查 | `doctor` 自检、serve 退出遥测、`ensure_serve` 等待修复、真实强杀验证 | PASS（224 tests） | `docs/record/2026-12-16-remote-readiness.md` |
-| 2026-12-17 | 0.4.1 发版 | `doctor` 自检与 serve 退出遥测进入 wheel | 发版中 | `2026-12-17-0.4.1-release.md` |
+| 2026-12-17 | 0.4.1 发版 | `doctor` 自检与 serve 退出遥测进入 wheel | PASS，PR #22 + `v0.4.1` Release | `2026-12-17-0.4.1-release.md` |
 
 ---
 
@@ -156,7 +156,7 @@
 | 0.3.0 | 分发 | wheel/sdist、干净环境安装、GitHub Release | ✅ 已发布 |
 | 0.3.1 | 一条命令配置 | `feishu-bridge setup` + `/feishu-setup` 进入 wheel | ✅ 已发布 |
 | 0.4.0 | 本地会话接入 | hooks/MCP、local/remote、`remote on/off`、`init`/install.ps1 | ✅ 已发布 |
-| 0.4.1 | 远程就绪 | `doctor` 就绪自检、serve 退出遥测、`ensure_serve` 修复 | 发版中 |
+| 0.4.1 | 远程就绪 | `doctor` 就绪自检、serve 退出遥测、`ensure_serve` 修复 | ✅ 已发布 |
 | 0.5.0 | 多 IM | ChannelAdapter；企业微信/Slack/Telegram | 按需（暂不开发） |
 | 0.6.0 | 多 agent | AgentAdapter；Codex/Antigravity/DSH 等 | 按需 |
 | 0.7.0 | 团队/增强 | 多用户、权限、队列、附件等 | 可选 |
