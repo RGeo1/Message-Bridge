@@ -69,6 +69,7 @@ def make_message_handler(
     progress: Any = None,
     onboarding: Any = None,
     setup: Any = None,
+    local_active: Callable[[str], bool] | None = None,
 ) -> Callable[[MessagePayload], None]:
     def reply(chat_id: str, text: str) -> None:
         try:
@@ -197,7 +198,11 @@ def make_message_handler(
             return
 
         if command.name == "run":
-            task = command.arg.strip()
+            raw_task = command.arg.strip()
+            force = raw_task.startswith("--force")
+            if force:
+                raw_task = raw_task[len("--force"):].strip()
+            task = raw_task
             if not task:
                 send_help(chat_id, project_name, topic="run")
                 return
@@ -207,6 +212,13 @@ def make_message_handler(
                     f"任务太长：{len(task)} 字符，上限 {MAX_TASK_CHARS}。",
                 )
                 return
+            if local_active is not None and not force and local_active(project):
+                reply(
+                    chat_id,
+                    "本地会话仍在运行。远程任务会在独立的新会话中执行，"
+                    "不会接入当前窗口。\n确认请发送：/run --force <任务>",
+                )
+                return
             try:
                 record = manager.submit(project, task)
             except Exception as exc:
@@ -214,7 +226,7 @@ def make_message_handler(
                 return
             short_id = str(record.get("id") or "")[:8]
             display = str(record.get("display_name") or project_name)
-            reply(chat_id, f"已提交：{display}（{short_id}）")
+            reply(chat_id, f"已提交（新会话，独立于本地窗口）：{display}（{short_id}）")
             return
 
         if command.name == "sessions":

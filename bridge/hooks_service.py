@@ -107,6 +107,22 @@ class HookService:
                 self._sessions[session_id] = session
             return session
 
+    def has_active_local(self, project: str | Path) -> bool:
+        """True when a local Claude session for `project` is still running."""
+        try:
+            target = Path(project).resolve()
+        except OSError:
+            return False
+        with self._lock:
+            sessions = list(self._sessions.values())
+        for session in sessions:
+            try:
+                if Path(session.host.project_dir).resolve() == target:
+                    return True
+            except OSError:
+                continue
+        return False
+
     def _run(self, coro: Any) -> Any:
         if self.loop is None:
             raise RuntimeError("bridge loop is not bound")

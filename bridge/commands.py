@@ -11,7 +11,8 @@ HELP_ALIASES = {"help", "h", "?", "？", "菜单", "指令", "命令", "帮助"}
 
 HELP_TEXT = (
     "可用命令：\n"
-    "/run <任务> — 在当前群对应的项目里开新会话\n"
+    "/run <任务> — 开新会话执行任务（独立会话，不接入本地窗口；本地会话"
+    "运行时需 /run --force 确认）\n"
     "/sessions — 查看本群会话\n"
     "/progress — 查看/调整进度推送（auto/off/milestones/interval）\n"
     "/stop <短 id> — 停止一个会话\n"

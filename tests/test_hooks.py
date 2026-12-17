@@ -11,6 +11,29 @@ from bridge.hooks_service import HookService
 from bridge.mode import load_mode, save_mode
 
 
+def test_has_active_local_tracks_session_projects(tmp_path: Path):
+    from types import SimpleNamespace
+
+    service = HookService(
+        Config("app", "secret", tmp_path),
+        transport=None,
+        store=None,
+        broker=None,
+        progress=None,
+        loop=None,
+    )
+    project = tmp_path / "demo"
+    project.mkdir()
+    other = tmp_path / "other"
+    other.mkdir()
+    service._sessions["s1"] = SimpleNamespace(
+        host=SimpleNamespace(project_dir=project)
+    )
+    assert service.has_active_local(project) is True
+    assert service.has_active_local(str(project)) is True
+    assert service.has_active_local(other) is False
+
+
 def test_hooks_install_status_uninstall(tmp_path: Path):
     project = tmp_path / "project"
     project.mkdir()

@@ -90,7 +90,7 @@ class FakeProgress:
         self.resets += 1
 
 
-def _setup(tmp_path: Path, progress=None):
+def _setup(tmp_path: Path, progress=None, local_active=None):
     project = tmp_path / "demo"
     project.mkdir()
     config = Config(
@@ -104,7 +104,12 @@ def _setup(tmp_path: Path, progress=None):
     transport = FakeTransport()
     deduper = EventDeduper(tmp_path / "dedupe.json")
     handler = make_message_handler(
-        config, manager, transport, deduper, progress=progress
+        config,
+        manager,
+        transport,
+        deduper,
+        progress=progress,
+        local_active=local_active,
     )
     return project, manager, transport, handler
 
@@ -194,6 +199,26 @@ def test_run_submits_task(tmp_path: Path):
     handler(_payload(content=json.dumps({"text": "@_user_1 /run 实现 X"})))
     assert manager.submitted == [(str(project), "实现 X")]
     assert "已提交" in transport.sent[0][1]
+
+
+def test_run_blocks_when_local_session_active(tmp_path: Path):
+    _, manager, transport, handler = _setup(
+        tmp_path, local_active=lambda project: True
+    )
+    handler(_payload(content=json.dumps({"text": "@_user_1 /run 实现 X"})))
+    assert manager.submitted == []
+    reply = transport.sent[0][1]
+    assert "独立的新会话" in reply
+    assert "--force" in reply
+
+
+def test_run_force_starts_new_session_when_local_active(tmp_path: Path):
+    project, manager, transport, handler = _setup(
+        tmp_path, local_active=lambda project: True
+    )
+    handler(_payload(content=json.dumps({"text": "@_user_1 /run --force 实现 X"})))
+    assert manager.submitted == [(str(project), "实现 X")]
+    assert "新会话" in transport.sent[0][1]
 
 
 def test_run_without_task_shows_usage(tmp_path: Path):
