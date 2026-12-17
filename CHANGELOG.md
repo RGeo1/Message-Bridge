@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- `/say <text>`: inject a message into the project's running local Claude Code
+  session so it continues executing. Discovers the session through Claude Code's
+  internal registry (`~/.claude/sessions/<pid>.json`) and its authenticated
+  peer pipe (`peerProtocol: 1`); failures are reported, never silently replaced
+  by a new session. Experimental: the protocol is undocumented and may change.
+
 ## [0.4.2] — 2026-12-17
 
 ### Changed

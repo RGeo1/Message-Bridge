@@ -98,6 +98,7 @@
 - **0.4.2 已发布**：PR #26 合并（`00ada46`），tag `v0.4.2`，GitHub Release 含 wheel/sdist。
 - **Review（`v0.4.1..main`）**：1 CRITICAL（5 题×2000 字卡片 42KB 超飞书 30KB 上限）→ 已修为总预算 5000 字符（实测 27.6KB）；修复分条丢换行与 `--force` 前缀误判；238 tests。
 - **QA（2026-12-17）**：7 项功能探针全过（doctor/hooks/无效输入/回归/卡片大小/分条无损/控制面）；限制：`/run` 确认未做真实群消息 E2E。报告在 `C:\Users\Geo\.gstack\qa-reports\run-20261217T0730Z\`。
+- **`/say` 注入当前本地会话（2026-12-17，待提交）**：通过 Claude Code 内部会话登记 `~/.claude/sessions/<pid>.json` + 认证管道注入用户消息，让正在跑的本地会话继续执行；失败明确报错、不静默改开新会话；244 tests。记录见 `docs/record/2026-12-17-say-inject.md`。
 - **下一步（按需）**：0.5.0 多 IM / 0.6.0 多 agent；多 IM 暂不开发；无紧急任务。
 - 安装：GitHub Release 的 `feishu_develop_bridge-0.4.1-py3-none-any.whl`，需要 Python 3.14+。
 - 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。

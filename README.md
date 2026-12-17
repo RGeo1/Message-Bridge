@@ -302,6 +302,7 @@ feishu-bridge autostart off
 | 命令 | 作用 |
 |---|---|
 | `/run <任务>` | 在当前群对应的项目里开新会话，回“已提交”及短 id |
+| `/say <文字>` | 把消息注入**当前正在运行的本地 Claude Code 会话**，让它继续执行（实验性，依赖 Claude Code 内部会话通道） |
 | `/sessions` | 列出本群会话（短 id、状态、已运行时长） |
 | `/progress` | 查看/调整进度推送：`auto`、`off`、`milestones`、`interval`；`style compact|detailed`；`reset` |
 | `/stop <短 id>` | 停止会话；不带 id 时显示用法与运行中会话 |
