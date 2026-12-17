@@ -32,6 +32,7 @@ MAX_OPTION_LABEL = 100
 MAX_QUESTION_CHARS = 2000
 MAX_PER_QUESTION_CHARS = 2000
 MAX_PLAN_CHARS = 3000
+MAX_CARD_DETAIL = 1500
 
 
 def summarize_tool_input(tool_name: str, tool_input: dict[str, Any], limit: int = 400) -> tuple[str, bool]:
@@ -397,7 +398,7 @@ def progress_card(
         else:
             elements.append(md(f"**最近**\n{_safe(str(actions[-1]), 120)}"))
     if detail:
-        elements.extend([hr(), md(_safe(detail, 400))])
+        elements.extend([hr(), md(_safe(detail, MAX_CARD_DETAIL))])
     elements.append(grey("进度只包含工具名和文件名摘要，不含代码。"))
     if session_key:
         elements.append(

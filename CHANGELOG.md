@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- Session-end replies are no longer truncated. The Stop hook forwards the full
+  assistant message; replies over 1500 chars are split into plain text messages
+  (~3500 chars each, split at newlines). Only secrets are redacted — code is
+  sent as-is (CLAUDE.md constraint updated for this exception).
 - Cards keep much more context: option labels up to 100 chars (was 40),
   questions up to 2000 (was 500), multi-question titles up to 2000 (was 300),
   select options up to 100 (was 60), plans up to 3000 (was 1200). Answers are
