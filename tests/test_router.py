@@ -168,6 +168,25 @@ def test_select_option_keeps_long_text():
     assert long_option in contents
 
 
+def test_question_card_shows_context():
+    card = question_card(
+        "demo",
+        "pid20",
+        "批准吗？",
+        ["批准", "修改"],
+        context="方案要点：新增 /release；影响：会打 tag 并发 Release",
+    )
+    body = _card_text(card)
+    assert "上下文" in body
+    assert "方案要点" in body
+    assert body.index("方案要点") < body.index("批准吗")
+
+
+def test_single_text_card_shows_context():
+    card = single_text_card("demo", "pid21", "q", ["A"], context="上下文示例")
+    assert "上下文示例" in _card_text(card)
+
+
 def test_multi_question_card_stays_under_feishu_limit():
     questions = [
         {"question": "问" * 2500, "options": ["选" * 100] * 5}

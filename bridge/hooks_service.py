@@ -43,6 +43,8 @@ REMOTE_INSTRUCTION = (
     "（不要使用 AskUserQuestion，它已被禁用）。"
     "需要计划审批时，先用文字给出计划，然后调用 mcp__bridge__ask_user，"
     "选项用「批准」「修改」；不要依赖 ExitPlanMode 的本地弹窗。"
+    "调用 ask_user 时必须把判断所需的关键上下文放进 context 参数"
+    "（方案要点、影响范围、关键数字等），不能只发一句话问题。"
 )
 
 
@@ -206,6 +208,7 @@ class HookService:
                 multi_select=bool(payload.get("multi_select")),
                 allow_free_text=bool(payload.get("allow_free_text")),
                 questions=payload.get("questions") or [],
+                context=str(payload.get("context") or ""),
             )
         )
         try:

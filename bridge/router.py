@@ -33,6 +33,7 @@ MAX_QUESTION_CHARS = 2000
 MAX_PER_QUESTION_CHARS = 2000
 MAX_PLAN_CHARS = 3000
 MAX_CARD_DETAIL = 1500
+MAX_CONTEXT_CHARS = 1500
 # Total question text in one multi-question card, so the card JSON stays well
 # under Feishu's 30KB cap (5 x 2000 CJK chars alone would be ~42KB).
 TOTAL_QUESTION_BUDGET = 5000
@@ -65,6 +66,13 @@ def _safe(text: str, limit: int) -> str:
     return redact_text(text or "", limit)[0]
 
 
+def _context_elements(context: str) -> list[dict[str, Any]]:
+    """Decision context shown above the question, so the card stands alone."""
+    if not context:
+        return []
+    return [md(f"**上下文**\n{_safe(context, MAX_CONTEXT_CHARS)}"), hr()]
+
+
 def _option_button(label: str, choice: str, pending_id: str, style: str = "default") -> dict[str, Any]:
     return button(
         _safe(label, MAX_OPTION_LABEL),
@@ -91,9 +99,14 @@ def permission_card(project_name: str, pending_id: str, tool_name: str, summary:
 
 
 def question_card(
-    project_name: str, pending_id: str, question: str, options: list[str]
+    project_name: str,
+    pending_id: str,
+    question: str,
+    options: list[str],
+    context: str = "",
 ) -> dict[str, Any]:
     elements: list[dict[str, Any]] = [
+        *_context_elements(context),
         md(_safe(question or "（问题为空）", MAX_QUESTION_CHARS)),
         grey("点选后立即提交。"),
     ]
@@ -130,9 +143,11 @@ def multi_card(
     options: list[str],
     selected: list[int] | None = None,
     error: str = "",
+    context: str = "",
 ) -> dict[str, Any]:
     selected_set = set(selected or [])
     elements: list[dict[str, Any]] = [
+        *_context_elements(context),
         md(_safe(question or "（问题为空）", MAX_QUESTION_CHARS)),
         grey("可多选；选好后点「提交」。"),
     ]
@@ -194,8 +209,10 @@ def single_text_card(
     options: list[str],
     selected: int | None = None,
     error: str = "",
+    context: str = "",
 ) -> dict[str, Any]:
     elements: list[dict[str, Any]] = [
+        *_context_elements(context),
         md(_safe(question or "（问题为空）", MAX_QUESTION_CHARS)),
         grey("从下拉选择或补充文本；两者只取其一，文本优先。"),
     ]
@@ -221,8 +238,10 @@ def multi_text_card(
     options: list[str],
     selected: list[int] | None = None,
     error: str = "",
+    context: str = "",
 ) -> dict[str, Any]:
     elements: list[dict[str, Any]] = [
+        *_context_elements(context),
         md(_safe(question or "（问题为空）", MAX_QUESTION_CHARS)),
         grey("从下拉多选或补充文本；两者只取其一，文本优先。"),
     ]
@@ -246,10 +265,12 @@ def multi_question_card(
     pending_id: str,
     questions: list[dict[str, Any]],
     error: str = "",
+    context: str = "",
 ) -> dict[str, Any]:
     has_free_text = any(bool(question.get("allow_free_text")) for question in questions)
     elements: list[dict[str, Any]] = [
-        grey(f"共 {len(questions)} 题 · 全部答完后一次提交。")
+        *_context_elements(context),
+        grey(f"共 {len(questions)} 题 · 全部答完后一次提交。"),
     ]
     if has_free_text:
         elements.append(grey("带下拉的题：选择或补充文本，文本优先。"))
@@ -311,8 +332,10 @@ def text_card(
     question: str,
     placeholder: str = "请输入回答",
     error: str = "",
+    context: str = "",
 ) -> dict[str, Any]:
     elements: list[dict[str, Any]] = [
+        *_context_elements(context),
         md(_safe(question or "（问题为空）", MAX_QUESTION_CHARS)),
         grey("输入后点「提交」。"),
     ]
