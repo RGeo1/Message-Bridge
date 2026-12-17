@@ -100,6 +100,7 @@
 - **QA（2026-12-17）**：7 项功能探针全过（doctor/hooks/无效输入/回归/卡片大小/分条无损/控制面）；限制：`/run` 确认未做真实群消息 E2E。报告在 `C:\Users\Geo\.gstack\qa-reports\run-20261217T0730Z\`。
 - **0.4.3 已发布**：PR #28 合并（`6e12e0c`），tag `v0.4.3`，GitHub Release 含 wheel/sdist。
 - **`/say` 注入当前本地会话（2026-12-17，PR #27 已合并）**：通过 Claude Code 内部会话登记 `~/.claude/sessions/<pid>.json` + 认证管道注入用户消息，让正在跑的本地会话继续执行；失败明确报错、不静默改开新会话；244 tests。记录见 `docs/record/2026-12-17-say-inject.md`。
+- **远程高危发布（2026-12-17 评估，暂缓）**：Remote Control 需 claude.ai 账号（用户无）；CI 自动发版 workflow 与 bridge `/release` 固定执行器两种方案已评估，用户决定暂不实现。当前边界：常规发版飞书可完成，高危动作需本地终端本人确认。
 - **下一步（按需）**：0.5.0 多 IM / 0.6.0 多 agent；多 IM 暂不开发；无紧急任务。
 - 安装：GitHub Release 的 `feishu_develop_bridge-0.4.1-py3-none-any.whl`，需要 Python 3.14+。
 - 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。
