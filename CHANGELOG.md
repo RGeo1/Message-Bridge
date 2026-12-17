@@ -6,6 +6,11 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- `/run` states that it creates a separate bridge-hosted session: when a local
+  session for the project is still running, the command asks for confirmation
+  and requires `/run --force <task>`; replies now say "新会话，独立于本地窗口".
+  Help text documents the boundary (remote HITL answers pending prompts but
+  cannot inject new turns into a running local session).
 - Session-end replies are no longer truncated. The Stop hook forwards the full
   assistant message; replies over 1500 chars are split into plain text messages
   (~3500 chars each, split at newlines). Only secrets are redacted — code is

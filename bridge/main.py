@@ -1072,6 +1072,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
     manager = SessionManager(config, transport, store, broker, progress=progress)
     manager_holder["manager"] = manager
     onboarding = OnboardingState(config.state_dir / "onboarding.json")
+    hook_service = HookService(
+        config, transport, store, broker, progress, loop=None
+    )
     transport.on_message = make_message_handler(
         config,
         manager,
@@ -1080,6 +1083,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         progress=progress,
         onboarding=onboarding,
         setup=setup,
+        local_active=hook_service.has_active_local,
     )
     transport.on_bot_added = make_bot_added_handler(
         config, transport, onboarding=onboarding, setup=setup
@@ -1093,9 +1097,6 @@ def cmd_serve(args: argparse.Namespace) -> int:
         )
         if config.onboarding_scan
         else None
-    )
-    hook_service = HookService(
-        config, transport, store, broker, progress, loop=None
     )
     control: ControlServer | None = None
 
