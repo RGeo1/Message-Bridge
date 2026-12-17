@@ -42,7 +42,7 @@
 
 **0.4.3 已发布（2026-12-17，PR #28，tag `v0.4.3`）**：`/say` 进入 wheel；244 tests。记录见 `docs/record/2026-12-17-0.4.3-release.md`。
 
-**问题卡上下文（2026-12-17，待提交）**：`ask_user` 新增 `context` 参数，卡片问题上方渲染「上下文」块（1500 字符），远程选择不再缺失依据；hooks 指令要求必须携带；246 tests。记录见 `docs/record/2026-12-17-ask-context.md`。
+**问题卡上下文（2026-12-17，PR #29 已合并）**：`ask_user` 新增 `context` 参数，卡片问题上方渲染「上下文」块（1500 字符），远程选择不再缺失依据；hooks 指令要求必须携带；246 tests。记录见 `docs/record/2026-12-17-ask-context.md`。
 
 **下一步（按需）：0.5.0 多 IM（暂不开发）/ 0.6.0 多 agent**。详见 `docs/PLAND.md` 4.1。
 
