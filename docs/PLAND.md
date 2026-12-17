@@ -101,6 +101,7 @@
 - **0.4.3 已发布**：PR #28 合并（`6e12e0c`），tag `v0.4.3`，GitHub Release 含 wheel/sdist。
 - **`/say` 注入当前本地会话（2026-12-17，PR #27 已合并）**：通过 Claude Code 内部会话登记 `~/.claude/sessions/<pid>.json` + 认证管道注入用户消息，让正在跑的本地会话继续执行；失败明确报错、不静默改开新会话；244 tests。记录见 `docs/record/2026-12-17-say-inject.md`。
 - **远程高危发布（2026-12-17 评估，暂缓）**：Remote Control 需 claude.ai 账号（用户无）；CI 自动发版 workflow 与 bridge `/release` 固定执行器两种方案已评估，用户决定暂不实现。当前边界：常规发版飞书可完成，高危动作需本地终端本人确认。
+- **Review/QA（2026-12-17，上下文功能）**：`/review` 发现 1 CRITICAL——1500 字上下文叠加 5000 字问题预算使最坏卡片 32,123 bytes 超飞书 30KB；已修复（预算扣除 context，最坏 27,623 bytes）并补回归测试。`/qa` 5 项探针全过（247 tests、卡片尺寸/顺序、doctor、hooks、控制面）；限制：卡片未真实发送、MCP schema 需重启会话。
 - **问题卡上下文（2026-12-17，PR #29 已合并）**：`ask_user` 新增 `context` 参数，卡片在问题上方渲染「上下文」，远程选择不再缺失判断依据；hook 指令强制携带；246 tests。记录见 `docs/record/2026-12-17-ask-context.md`。
 - **下一步（按需）**：0.5.0 多 IM / 0.6.0 多 agent；多 IM 暂不开发；无紧急任务。
 - 安装：GitHub Release 的 `feishu_develop_bridge-0.4.1-py3-none-any.whl`，需要 Python 3.14+。
