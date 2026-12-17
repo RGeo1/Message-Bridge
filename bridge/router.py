@@ -26,7 +26,12 @@ from .card2 import (
 )
 from .redact import redact_text
 
-MAX_OPTION_LABEL = 40
+# Display limits: keep the full context of questions/options whenever possible.
+# Answers are mapped by index, so these limits only affect what the user reads.
+MAX_OPTION_LABEL = 100
+MAX_QUESTION_CHARS = 2000
+MAX_PER_QUESTION_CHARS = 2000
+MAX_PLAN_CHARS = 3000
 
 
 def summarize_tool_input(tool_name: str, tool_input: dict[str, Any], limit: int = 400) -> tuple[str, bool]:
@@ -85,7 +90,7 @@ def question_card(
     project_name: str, pending_id: str, question: str, options: list[str]
 ) -> dict[str, Any]:
     elements: list[dict[str, Any]] = [
-        md(_safe(question or "（问题为空）", 500)),
+        md(_safe(question or "（问题为空）", MAX_QUESTION_CHARS)),
         grey("点选后立即提交。"),
     ]
     for index, option in enumerate(options):
@@ -97,7 +102,7 @@ def question_card(
 
 
 def plan_card(project_name: str, pending_id: str, plan_text: str) -> dict[str, Any]:
-    safe_plan, changed = redact_text(plan_text, 1200)
+    safe_plan, changed = redact_text(plan_text, MAX_PLAN_CHARS)
     elements: list[dict[str, Any]] = [
         grey("批准后将按此计划执行；拒绝后可让 Claude 修订。"),
         hr(),
@@ -124,7 +129,7 @@ def multi_card(
 ) -> dict[str, Any]:
     selected_set = set(selected or [])
     elements: list[dict[str, Any]] = [
-        md(_safe(question or "（问题为空）", 500)),
+        md(_safe(question or "（问题为空）", MAX_QUESTION_CHARS)),
         grey("可多选；选好后点「提交」。"),
     ]
     if selected_set:
@@ -187,7 +192,7 @@ def single_text_card(
     error: str = "",
 ) -> dict[str, Any]:
     elements: list[dict[str, Any]] = [
-        md(_safe(question or "（问题为空）", 500)),
+        md(_safe(question or "（问题为空）", MAX_QUESTION_CHARS)),
         grey("从下拉选择或补充文本；两者只取其一，文本优先。"),
     ]
     if error:
@@ -214,7 +219,7 @@ def multi_text_card(
     error: str = "",
 ) -> dict[str, Any]:
     elements: list[dict[str, Any]] = [
-        md(_safe(question or "（问题为空）", 500)),
+        md(_safe(question or "（问题为空）", MAX_QUESTION_CHARS)),
         grey("从下拉多选或补充文本；两者只取其一，文本优先。"),
     ]
     if error:
@@ -260,7 +265,10 @@ def multi_question_card(
 
         elements.append(hr())
         elements.append(
-            md(f"**Q{q_index + 1}. {_safe(str(question.get('question') or ''), 300)}**")
+            md(
+                f"**Q{q_index + 1}. "
+                f"{_safe(str(question.get('question') or ''), MAX_PER_QUESTION_CHARS)}**"
+            )
         )
         if multi:
             elements.append(grey("可多选"))
@@ -297,7 +305,7 @@ def text_card(
     error: str = "",
 ) -> dict[str, Any]:
     elements: list[dict[str, Any]] = [
-        md(_safe(question or "（问题为空）", 500)),
+        md(_safe(question or "（问题为空）", MAX_QUESTION_CHARS)),
         grey("输入后点「提交」。"),
     ]
     if error:

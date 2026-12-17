@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- Cards keep much more context: option labels up to 100 chars (was 40),
+  questions up to 2000 (was 500), multi-question titles up to 2000 (was 300),
+  select options up to 100 (was 60), plans up to 3000 (was 1200). Answers are
+  still mapped by index, so this only affects what the user reads.
+- Truncated text now says `…（已截断，完整内容见本地会话）` instead of a bare
+  marker, so the reader knows information is missing and where to find it.
+- Selection toasts keep option labels up to 80 chars (was 20).
+
 ## [0.4.1] — 2026-12-17
 
 ### Added

@@ -45,6 +45,6 @@ def redact_text(text: str | None, limit: int = DEFAULT_LIMIT) -> tuple[str, bool
 
     text = text.strip()
     if len(text) > limit:
-        text = text[:limit].rstrip() + "…（已截断）"
+        text = text[:limit].rstrip() + "…（已截断，完整内容见本地会话）"
         changed = True
     return text, changed

@@ -217,7 +217,7 @@ class ClaudeHost:
             "plan",
             self.session_id or "unknown",
             self.chat_id,
-            {"plan": plan_text[:2000], "project": self.project_name},
+            {"plan": plan_text[:3000], "project": self.project_name},
             self.config.ask_timeout_s,
         )
         sent = await self._send_pending_card(

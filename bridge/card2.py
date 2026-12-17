@@ -110,7 +110,7 @@ def select_field(
         "placeholder": {"tag": "plain_text", "content": placeholder},
         "options": [
             {
-                "text": {"tag": "plain_text", "content": str(option)[:60]},
+                "text": {"tag": "plain_text", "content": str(option)[:100]},
                 "value": str(index),
             }
             for index, option in enumerate(options)

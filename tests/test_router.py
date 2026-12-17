@@ -5,6 +5,7 @@ from bridge.router import (
     plan_card,
     progress_card,
     question_card,
+    single_text_card,
     summarize_tool_input,
     text_card,
 )
@@ -125,6 +126,50 @@ def test_text_card_has_input_and_submit():
     assert inputs and inputs[0]["name"] == "answer"
     values = _values(card)
     assert {"pending_id": "pid5", "choice": "cancel"} in values
+
+
+def test_question_card_keeps_long_question_and_option():
+    long_question = "问" * 1500
+    long_option = "选项" * 40
+    card = question_card("demo", "pid8", long_question, [long_option])
+    body = _card_text(card)
+    assert long_question in body
+    assert long_option in body
+    assert "已截断" not in body
+
+
+def test_question_card_truncates_only_beyond_limit():
+    card = question_card("demo", "pid9", "问" * 2100, ["A"])
+    body = _card_text(card)
+    assert "问" * 2000 in body
+    assert "已截断" in body
+
+
+def test_multi_question_keeps_long_titles():
+    long_title = "细" * 1500
+    card = multi_question_card(
+        "demo", "pid10", [{"question": long_title, "options": ["A"]}]
+    )
+    assert long_title in _card_text(card)
+
+
+def test_select_option_keeps_long_text():
+    long_option = "选" * 90
+    card = single_text_card("demo", "pid11", "q", [long_option])
+    selects = [
+        element
+        for element in _walk(card["body"]["elements"])
+        if element.get("tag") in {"select_static", "multi_select_static"}
+    ]
+    assert selects
+    contents = [option["text"]["content"] for option in selects[0]["options"]]
+    assert long_option in contents
+
+
+def test_plan_card_keeps_long_plan():
+    plan = "步" * 2500
+    card = plan_card("demo", "pid12", plan)
+    assert plan in _card_text(card)
 
 
 def test_write_summary_hides_content():
