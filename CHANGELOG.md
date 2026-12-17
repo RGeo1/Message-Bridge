@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.4.3] — 2026-12-17
+
 ### Added
 
 - `/say <text>`: inject a message into the project's running local Claude Code
