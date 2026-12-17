@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- `ask_user` gains a `context` argument. Question cards render it as a
+  "上下文" block above the question (up to 1500 chars), so a decision made on
+  the phone has the same background as the local terminal. The remote-mode
+  hook instruction now requires passing it.
+
 ## [0.4.3] — 2026-12-17
 
 ### Added

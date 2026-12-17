@@ -316,28 +316,35 @@ class ClaudeHost:
         multi_select: bool = False,
         allow_free_text: bool = False,
         questions: list[dict[str, Any]] | None = None,
+        context: str = "",
     ) -> dict[str, Any]:
         if questions:
-            return await self._ask_multi_question(questions)
+            return await self._ask_multi_question(questions, context)
         if multi_select and options:
             if allow_free_text:
-                return await self._ask_multi_text(question, options)
-            return await self._ask_multi(question, options)
+                return await self._ask_multi_text(question, options, context)
+            return await self._ask_multi(question, options, context)
         if allow_free_text:
             if options:
-                return await self._ask_single_text(question, options)
-            return await self._ask_text(question)
+                return await self._ask_single_text(question, options, context)
+            return await self._ask_text(question, context)
         if not options:
             return _tool_text("（没有提供选项，请回到本地回答）")
         pending = self.broker.create(
             "question",
             self.session_id or "unknown",
             self.chat_id,
-            {"question": question, "options": options, "project": self.project_name},
+            {
+                "question": question,
+                "options": options,
+                "context": context,
+                "project": self.project_name,
+            },
             self.config.ask_timeout_s,
         )
         sent = await self._send_pending_card(
-            pending, question_card(self.project_name, pending.id, question, options)
+            pending,
+            question_card(self.project_name, pending.id, question, options, context),
         )
         if not sent:
             return _tool_text("（bridge 无法发送飞书卡片，请回到本地回答）")
@@ -362,7 +369,9 @@ class ClaudeHost:
             selected = str(answer)
         return _tool_text(selected)
 
-    async def _ask_multi(self, question: str, options: list[str]) -> dict[str, Any]:
+    async def _ask_multi(
+        self, question: str, options: list[str], context: str = ""
+    ) -> dict[str, Any]:
         pending = self.broker.create(
             "multi",
             self.session_id or "unknown",
@@ -371,13 +380,16 @@ class ClaudeHost:
                 "question": question,
                 "options": options,
                 "selected": [],
+                "context": context,
                 "project": self.project_name,
             },
             self.config.ask_timeout_s,
         )
         sent = await self._send_pending_card(
             pending,
-            multi_card(self.project_name, pending.id, question, options, []),
+            multi_card(
+                self.project_name, pending.id, question, options, [], context=context
+            ),
         )
         if not sent:
             return _tool_text("（bridge 无法发送飞书卡片，请回到本地回答）")
@@ -400,7 +412,7 @@ class ClaudeHost:
         return _tool_text(str(answer))
 
     async def _ask_multi_question(
-        self, questions: list[dict[str, Any]]
+        self, questions: list[dict[str, Any]], context: str = ""
     ) -> dict[str, Any]:
         try:
             normalized = normalize_multi_questions(questions)
@@ -411,12 +423,14 @@ class ClaudeHost:
             "multi_question",
             self.session_id or "unknown",
             self.chat_id,
-            {"questions": normalized, "project": self.project_name},
+            {"questions": normalized, "context": context, "project": self.project_name},
             self.config.ask_timeout_s,
         )
         sent = await self._send_pending_card(
             pending,
-            multi_question_card(self.project_name, pending.id, normalized),
+            multi_question_card(
+                self.project_name, pending.id, normalized, context=context
+            ),
         )
         if not sent:
             return _tool_text("（bridge 无法发送飞书卡片，请回到本地回答）")
@@ -460,7 +474,7 @@ class ClaudeHost:
         return _tool_text(str(answer))
 
     async def _ask_single_text(
-        self, question: str, options: list[str]
+        self, question: str, options: list[str], context: str = ""
     ) -> dict[str, Any]:
         pending = self.broker.create(
             "single_text",
@@ -470,6 +484,7 @@ class ClaudeHost:
                 "question": question,
                 "options": options,
                 "selected": None,
+                "context": context,
                 "project": self.project_name,
             },
             self.config.ask_timeout_s,
@@ -477,7 +492,12 @@ class ClaudeHost:
         sent = await self._send_pending_card(
             pending,
             single_text_card(
-                self.project_name, pending.id, question, options, selected=None
+                self.project_name,
+                pending.id,
+                question,
+                options,
+                selected=None,
+                context=context,
             ),
         )
         if not sent:
@@ -509,7 +529,7 @@ class ClaudeHost:
         return _tool_text(str(answer))
 
     async def _ask_multi_text(
-        self, question: str, options: list[str]
+        self, question: str, options: list[str], context: str = ""
     ) -> dict[str, Any]:
         pending = self.broker.create(
             "multi_text",
@@ -519,13 +539,16 @@ class ClaudeHost:
                 "question": question,
                 "options": options,
                 "selected": [],
+                "context": context,
                 "project": self.project_name,
             },
             self.config.ask_timeout_s,
         )
         sent = await self._send_pending_card(
             pending,
-            multi_text_card(self.project_name, pending.id, question, options, []),
+            multi_text_card(
+                self.project_name, pending.id, question, options, [], context=context
+            ),
         )
         if not sent:
             return _tool_text("（bridge 无法发送飞书卡片，请回到本地回答）")
@@ -559,16 +582,17 @@ class ClaudeHost:
             return _tool_text("\n".join(parts) or "（未选择/未输入）")
         return _tool_text(str(answer))
 
-    async def _ask_text(self, question: str) -> dict[str, Any]:
+    async def _ask_text(self, question: str, context: str = "") -> dict[str, Any]:
         pending = self.broker.create(
             "text",
             self.session_id or "unknown",
             self.chat_id,
-            {"question": question, "project": self.project_name},
+            {"question": question, "context": context, "project": self.project_name},
             self.config.ask_timeout_s,
         )
         sent = await self._send_pending_card(
-            pending, text_card(self.project_name, pending.id, question)
+            pending,
+            text_card(self.project_name, pending.id, question, context=context),
         )
         if not sent:
             return _tool_text("（bridge 无法发送飞书卡片，请回到本地回答）")

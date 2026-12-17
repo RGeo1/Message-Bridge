@@ -233,6 +233,7 @@ def _choice_indices(raw, options_len: int) -> list[int]:
 def _card_for(pending):
     """Render the current state of a pending item (open or resolved)."""
     project = str(pending.payload.get("project") or "项目")
+    context = str(pending.payload.get("context") or "")
     if pending.status == "open" and pending.kind == "multi":
         return multi_card(
             project,
@@ -240,6 +241,7 @@ def _card_for(pending):
             str(pending.payload.get("question") or ""),
             list(pending.payload.get("options") or []),
             list(pending.payload.get("selected") or []),
+            context=context,
         )
     if pending.status == "open" and pending.kind == "multi_text":
         return multi_text_card(
@@ -248,12 +250,14 @@ def _card_for(pending):
             str(pending.payload.get("question") or ""),
             list(pending.payload.get("options") or []),
             list(pending.payload.get("selected") or []),
+            context=context,
         )
     if pending.status == "open" and pending.kind == "multi_question":
         return multi_question_card(
             project,
             pending.id,
             list(pending.payload.get("questions") or []),
+            context=context,
         )
     if pending.status == "open" and pending.kind == "single_text":
         return single_text_card(
@@ -262,12 +266,14 @@ def _card_for(pending):
             str(pending.payload.get("question") or ""),
             list(pending.payload.get("options") or []),
             selected=pending.payload.get("selected"),
+            context=context,
         )
     if pending.status == "open" and pending.kind == "text":
         return text_card(
             project,
             pending.id,
             str(pending.payload.get("question") or ""),
+            context=context,
         )
     return _done_card_for(pending)
 
@@ -502,6 +508,7 @@ def make_action_handler(
                             pending_id,
                             questions,
                             error=f"请回答所有问题：{labels}",
+                            context=str(existing.payload.get("context") or ""),
                         )
                     return response
                 answers = []
@@ -589,6 +596,7 @@ def make_action_handler(
                                 options,
                                 selected,
                                 error="至少选择一个或输入内容",
+                                context=str(existing.payload.get("context") or ""),
                             ),
                         }
                     answer = "multi_text:" + json.dumps(
@@ -606,6 +614,7 @@ def make_action_handler(
                                 list(existing.payload.get("options") or []),
                                 [],
                                 error="至少选择一个",
+                                context=str(existing.payload.get("context") or ""),
                             ),
                         }
                     answer = "multi:" + ",".join(str(index) for index in selected)
@@ -674,6 +683,7 @@ def make_action_handler(
                             options,
                             selected=selected,
                             error="请选择一个选项或输入内容",
+                            context=str(existing.payload.get("context") or ""),
                         ),
                     }
                 answer = "single_text:" + json.dumps(
@@ -697,13 +707,22 @@ def make_action_handler(
                 if not text:
                     project_name = str(existing.payload.get("project") or "项目")
                     question = str(existing.payload.get("question") or "")
+                    context = str(existing.payload.get("context") or "")
                     if existing.kind == "single_text":
                         card = text_card(
-                            project_name, pending_id, question, error="请输入内容"
+                            project_name,
+                            pending_id,
+                            question,
+                            error="请输入内容",
+                            context=context,
                         )
                     else:
                         card = text_card(
-                            project_name, pending_id, question, error="请输入内容"
+                            project_name,
+                            pending_id,
+                            question,
+                            error="请输入内容",
+                            context=context,
                         )
                     return {
                         "ok": False,
