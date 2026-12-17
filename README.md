@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：**0.4.2 已发布**：卡片完整展示问题/选项/计划上下文、会话结束回复全文发送（长回复分条）、`/run` 明确独立新会话并在本地会话活跃时要求 `/run --force`。包含 `doctor` 就绪自检、serve 退出遥测、本地 Claude Code 会话接入（hooks + MCP、local/remote 模式）、`remote on/off`、`install.ps1` + `feishu-bridge init`、手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。238 tests。下一步按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
+**状态**：**0.4.3 已发布**：新增 `/say`，从飞书把消息注入**当前正在运行的本地会话**继续执行。包含卡片完整上下文、会话结束回复全文发送（长回复分条）、`/run` 独立新会话与 `/run --force` 确认。包含 `doctor` 就绪自检、serve 退出遥测、本地 Claude Code 会话接入（hooks + MCP、local/remote 模式）、`remote on/off`、`install.ps1` + `feishu-bridge init`、手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。238 tests。下一步按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
 
 ## 目标
 
@@ -219,13 +219,13 @@ feishu-bridge autostart off
 
 ## 安装
 
-**方式一：wheel（0.4.2+，推荐）**
+**方式一：wheel（0.4.3+，推荐）**
 
-从 GitHub Release 下载 `feishu_develop_bridge-0.4.2-py3-none-any.whl`：
+从 GitHub Release 下载 `feishu_develop_bridge-0.4.3-py3-none-any.whl`：
 
 ```bash
 python -m venv .venv
-.venv\Scripts\pip install feishu_develop_bridge-0.4.2-py3-none-any.whl
+.venv\Scripts\pip install feishu_develop_bridge-0.4.3-py3-none-any.whl
 .venv\Scripts\feishu-bridge --help
 ```
 
