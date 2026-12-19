@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：**0.4.3 已发布**：新增 `/say`，从飞书把消息注入**当前正在运行的本地会话**继续执行。包含卡片完整上下文、会话结束回复全文发送（长回复分条）、`/run` 独立新会话与 `/run --force` 确认。包含 `doctor` 就绪自检、serve 退出遥测、本地 Claude Code 会话接入（hooks + MCP、local/remote 模式）、`remote on/off`、`install.ps1` + `feishu-bridge init`、手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。238 tests。下一步按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
+**状态**：**0.4.4 已发布**：问题卡新增「上下文」块（`ask_user` context 参数），远程选择不再缺判断依据；后台 serve 不再弹出控制台窗口。包含 `/say` 注入当前本地会话、卡片完整上下文、结束回复全文发送、`/run` 独立新会话与 `--force` 确认、`doctor` 自检与 serve 遥测。包含 `doctor` 就绪自检、serve 退出遥测、本地 Claude Code 会话接入（hooks + MCP、local/remote 模式）、`remote on/off`、`install.ps1` + `feishu-bridge init`、手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。238 tests。下一步按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
 
 ## 目标
 
@@ -219,17 +219,31 @@ feishu-bridge autostart off
 
 ## 安装
 
-**方式一：wheel（0.4.3+，推荐）**
+**方式一：全局工具（推荐，任意目录可用）**
 
-从 GitHub Release 下载 `feishu_develop_bridge-0.4.3-py3-none-any.whl`：
+用 uv 把它装成全局命令，不需要克隆仓库，也不用记安装路径：
 
-```bash
+```powershell
+uv tool install https://github.com/RGeo1/Message-Bridge/releases/download/v0.4.4/feishu_develop_bridge-0.4.4-py3-none-any.whl
+feishu-bridge --help
+```
+
+之后在**任意项目目录**：
+
+```powershell
+cd E:\项目\某项目
+feishu-bridge remote on      # 装 hooks + 切 remote（首次先 feishu-bridge init 配置凭证）
+```
+
+**方式二：项目内 wheel**
+
+```powershell
 python -m venv .venv
-.venv\Scripts\pip install feishu_develop_bridge-0.4.3-py3-none-any.whl
+.venv\Scripts\pip install feishu_develop_bridge-0.4.4-py3-none-any.whl
 .venv\Scripts\feishu-bridge --help
 ```
 
-**方式二：仓库 editable（开发）**
+**方式三：仓库 editable（开发）**
 
 ```bash
 cd feishu-develop-bridge
@@ -244,7 +258,7 @@ python -m venv .venv
 .venv\Scripts\pip install -e ".[dev]"
 ```
 
-安装后可用 `.venv\Scripts\feishu-bridge.exe`（或激活 venv 后直接 `feishu-bridge`）在任意目录运行。需要 Python 3.14+。
+安装后 `feishu-bridge` 在任意目录可用（全局工具），或激活项目 venv 后直接调用。需要 Python 3.14+。
 
 ## 使用
 

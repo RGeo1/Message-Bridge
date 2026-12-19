@@ -5,9 +5,9 @@ description: 配置 Feishu Dev Bridge（启动配置模式、自动白名单与�
 你正在帮用户配置 Feishu Dev Bridge。按顺序执行，不要向用户索要或回显 App Secret。
 
 1. 确认 CLI 可用：
-   - 优先运行 `feishu-bridge --help`
-   - 仓库内可退回 `.venv/Scripts/feishu-bridge.exe --help`
-   - 都不可用时，提示用户先从 GitHub Release 安装 wheel。
+   - 优先运行 `feishu-bridge --help`（全局工具安装后任意目录可用）
+   - 仓库内可退回 `uv run feishu-bridge --help` 或 `.venv/Scripts/feishu-bridge.exe --help`
+   - 都不可用时，提示用户安装：`uv tool install <GitHub Release wheel 链接>`
 
 2. 检查凭证：
    - 查看 `%LOCALAPPDATA%\feishu-dev-bridge\.env` 是否包含 `FEISHU_APP_ID` 和 `FEISHU_APP_SECRET`。

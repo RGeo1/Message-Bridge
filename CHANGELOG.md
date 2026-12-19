@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.4.4] — 2026-12-19
+
 ### Fixed
 
 - `remote on` / `ensure_serve` spawned serve with `DETACHED_PROCESS`, which
