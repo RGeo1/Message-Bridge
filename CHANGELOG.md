@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- `remote on` / `ensure_serve` spawned serve with `DETACHED_PROCESS`, which
+  still produced a visible console window on Windows 11; closing that window
+  killed the bridge. It now uses `CREATE_NO_WINDOW` and runs fully hidden.
+
 ### Added
 
 - `ask_user` gains a `context` argument. Question cards render it as a

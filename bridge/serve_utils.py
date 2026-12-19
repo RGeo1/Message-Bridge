@@ -46,7 +46,9 @@ def ensure_serve(config: Config, wait_s: float = DEFAULT_WAIT_S) -> bool:
     log_path = config.state_dir / "serve.log"
     kwargs: dict[str, Any] = {}
     if os.name == "nt":
-        kwargs["creationflags"] = 0x00000008 | 0x00000200
+        # CREATE_NO_WINDOW keeps serve fully hidden; DETACHED_PROCESS still
+        # produced a visible console window on Windows 11.
+        kwargs["creationflags"] = 0x08000000 | 0x00000200
     else:
         kwargs["start_new_session"] = True
     with log_path.open("a", encoding="utf-8") as log:
