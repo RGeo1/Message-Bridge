@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import bridge.main as main_module
 from bridge.claude_host import _tool_text
 from bridge.config import Config
 from bridge.idempotency import EventDeduper
@@ -153,6 +154,81 @@ def test_setup_form_binds_project(tmp_path: Path):
     assert result["update"]["header"]["title"]["content"] == "初始化完成"
     assert config.project_for_chat("oc_1") == str(project.resolve())
     assert not setup.is_active()
+
+
+def test_enable_remote_installs_hooks_and_switches_mode(tmp_path: Path, monkeypatch):
+    project = tmp_path / "demo"
+    project.mkdir()
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={},
+        allowed_open_ids={"ou_ok"},
+        bindings_path=tmp_path / "bindings.json",
+    )
+    bound = config.bind_project("oc_1", str(project))
+    store = PendingStore(tmp_path / "pending.json")
+    calls: dict[str, object] = {}
+    monkeypatch.setattr(
+        main_module, "install_hooks", lambda path: calls.setdefault("install", path)
+    )
+    monkeypatch.setattr(
+        main_module, "save_mode", lambda state, mode: calls.setdefault("mode", mode)
+    )
+    monkeypatch.setattr(main_module, "apply_hook_mode", lambda state, mode: None)
+    monkeypatch.setattr(main_module, "ensure_serve", lambda cfg: True)
+    handler = make_action_handler(
+        config, PendingBroker(store), store, EventDeduper(tmp_path / "dedupe.json")
+    )
+
+    result = handler(
+        {"action": "enable_remote", "project": bound, "choice": "yes"},
+        "ou_ok",
+        "event-2",
+        "oc_1",
+        "msg2",
+        {},
+    )
+
+    assert result["ok"] is True
+    assert calls["mode"] == "remote"
+    assert str(calls["install"]).lower().endswith("demo")
+
+
+def test_enable_remote_later_keeps_mode(tmp_path: Path, monkeypatch):
+    project = tmp_path / "demo"
+    project.mkdir()
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={},
+        allowed_open_ids={"ou_ok"},
+        bindings_path=tmp_path / "bindings.json",
+    )
+    bound = config.bind_project("oc_1", str(project))
+    store = PendingStore(tmp_path / "pending.json")
+    monkeypatch.setattr(
+        main_module,
+        "install_hooks",
+        lambda path: (_ for _ in ()).throw(AssertionError("must not install")),
+    )
+    handler = make_action_handler(
+        config, PendingBroker(store), store, EventDeduper(tmp_path / "dedupe.json")
+    )
+
+    result = handler(
+        {"action": "enable_remote", "project": bound, "choice": "no"},
+        "ou_ok",
+        "event-3",
+        "oc_1",
+        "msg3",
+        {},
+    )
+
+    assert result["ok"] is True
+    assert result["toast"]["type"] == "info"
 
 
 def test_setup_form_reports_invalid_path(tmp_path: Path):

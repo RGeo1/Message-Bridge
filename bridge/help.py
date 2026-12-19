@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from .card2 import (
+    button,
     card2,
     form,
     grey,
@@ -182,7 +183,13 @@ def setup_card(error: str = "") -> dict[str, Any]:
     return card2("初始化配置", "第 1 步 · 绑定项目目录", "orange", elements)
 
 
-def binding_done_card(project_name: str, path: str, chat_id: str) -> dict[str, Any]:
+def binding_done_card(
+    project_name: str,
+    path: str,
+    chat_id: str,
+    *,
+    offer_remote: bool = False,
+) -> dict[str, Any]:
     elements: list[dict[str, Any]] = [
         *meta(
             [
@@ -201,7 +208,45 @@ def binding_done_card(project_name: str, path: str, chat_id: str) -> dict[str, A
         ),
         grey("绑定已保存，bridge 重启后仍生效；如需更换目录用 /rebind <路径>。"),
     ]
+    if offer_remote:
+        elements.extend(
+            [
+                hr(),
+                md(
+                    "**开启远程模式？**\n"
+                    "开启后权限、问题、计划审批和进度都会发到本群；"
+                    "需要重启该项目的 Claude 会话后生效。"
+                ),
+                button(
+                    "开启远程模式",
+                    {"action": "enable_remote", "project": path, "choice": "yes"},
+                    "primary",
+                ),
+                button(
+                    "稍后",
+                    {"action": "enable_remote", "project": path, "choice": "no"},
+                ),
+            ]
+        )
     return card2("初始化完成", project_name, "green", elements)
+
+
+def enable_remote_card(project_name: str, path: str) -> dict[str, Any]:
+    elements = [
+        md(
+            f"项目 **{project_name}** 已绑定，但还没有开启远程模式。\n"
+            "开启后，权限、问题、计划审批和进度都会发到本群。"
+        ),
+        grey(path),
+        button(
+            "开启远程模式",
+            {"action": "enable_remote", "project": path, "choice": "yes"},
+            "primary",
+        ),
+        button("稍后", {"action": "enable_remote", "project": path, "choice": "no"}),
+        grey("也可以稍后在项目目录运行 `feishu-bridge remote on`。"),
+    ]
+    return card2("开启远程模式？", project_name, "blue", elements)
 
 
 def no_permission_card(operator: str) -> dict[str, Any]:
