@@ -234,6 +234,7 @@ def _card_for(pending):
     """Render the current state of a pending item (open or resolved)."""
     project = str(pending.payload.get("project") or "项目")
     context = str(pending.payload.get("context") or "")
+    descriptions = list(pending.payload.get("descriptions") or [])
     if pending.status == "open" and pending.kind == "multi":
         return multi_card(
             project,
@@ -242,6 +243,7 @@ def _card_for(pending):
             list(pending.payload.get("options") or []),
             list(pending.payload.get("selected") or []),
             context=context,
+            descriptions=descriptions,
         )
     if pending.status == "open" and pending.kind == "multi_text":
         return multi_text_card(
@@ -251,6 +253,7 @@ def _card_for(pending):
             list(pending.payload.get("options") or []),
             list(pending.payload.get("selected") or []),
             context=context,
+            descriptions=descriptions,
         )
     if pending.status == "open" and pending.kind == "multi_question":
         return multi_question_card(
@@ -267,6 +270,7 @@ def _card_for(pending):
             list(pending.payload.get("options") or []),
             selected=pending.payload.get("selected"),
             context=context,
+            descriptions=descriptions,
         )
     if pending.status == "open" and pending.kind == "text":
         return text_card(
@@ -597,6 +601,9 @@ def make_action_handler(
                                 selected,
                                 error="至少选择一个或输入内容",
                                 context=str(existing.payload.get("context") or ""),
+                                descriptions=list(
+                                    existing.payload.get("descriptions") or []
+                                ),
                             ),
                         }
                     answer = "multi_text:" + json.dumps(
@@ -615,6 +622,9 @@ def make_action_handler(
                                 [],
                                 error="至少选择一个",
                                 context=str(existing.payload.get("context") or ""),
+                                descriptions=list(
+                                    existing.payload.get("descriptions") or []
+                                ),
                             ),
                         }
                     answer = "multi:" + ",".join(str(index) for index in selected)
@@ -684,6 +694,9 @@ def make_action_handler(
                             selected=selected,
                             error="请选择一个选项或输入内容",
                             context=str(existing.payload.get("context") or ""),
+                            descriptions=list(
+                                existing.payload.get("descriptions") or []
+                            ),
                         ),
                     }
                 answer = "single_text:" + json.dumps(

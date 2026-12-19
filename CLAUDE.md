@@ -46,6 +46,8 @@
 
 **0.4.4 已发布（2026-12-19，PR #30，tag `v0.4.4`）**：问题卡上下文（`ask_user` context）与隐藏 serve 窗口进入 wheel；247 tests。记录见 `docs/record/2026-12-19-0.4.4-release.md`。
 
+**选项说明（2026-12-19，待提交）**：`ask_user` 新增 `option_descriptions`，卡片渲染编号「选项说明」块；多问题支持每题说明；hooks 指令要求必填；250 tests。记录见 `docs/record/2026-12-19-option-descriptions.md`。
+
 **下一步（按需）：0.5.0 多 IM（暂不开发）/ 0.6.0 多 agent**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。

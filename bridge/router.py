@@ -34,6 +34,7 @@ MAX_PER_QUESTION_CHARS = 2000
 MAX_PLAN_CHARS = 3000
 MAX_CARD_DETAIL = 1500
 MAX_CONTEXT_CHARS = 1500
+MAX_OPTION_DESC_CHARS = 60
 # Total question text in one multi-question card, so the card JSON stays well
 # under Feishu's 30KB cap (5 x 2000 CJK chars alone would be ~42KB).
 TOTAL_QUESTION_BUDGET = 5000
@@ -73,6 +74,39 @@ def _context_elements(context: str) -> list[dict[str, Any]]:
     return [md(f"**上下文**\n{_safe(context, MAX_CONTEXT_CHARS)}"), hr()]
 
 
+def _has_descriptions(descriptions: list[str] | None) -> bool:
+    return bool(descriptions) and any(
+        str(desc or "").strip() for desc in descriptions
+    )
+
+
+def _display_options(
+    options: list[str], descriptions: list[str] | None
+) -> list[str]:
+    """Number the options when descriptions exist, so the two blocks match."""
+    if not _has_descriptions(descriptions):
+        return [str(option) for option in options]
+    return [f"{index + 1}. {option}" for index, option in enumerate(options)]
+
+
+def _description_elements(
+    options: list[str], descriptions: list[str] | None
+) -> list[dict[str, Any]]:
+    """Explain each option so the choice does not depend on the label alone."""
+    if not _has_descriptions(descriptions):
+        return []
+    lines: list[str] = []
+    for index in range(len(options)):
+        desc = descriptions[index] if index < len(descriptions) else ""
+        desc = str(desc or "").strip()
+        if not desc:
+            continue
+        lines.append(f"{index + 1}. {_safe(desc, MAX_OPTION_DESC_CHARS)}")
+    if not lines:
+        return []
+    return [md("**选项说明**\n" + "\n".join(lines)), hr()]
+
+
 def _option_button(label: str, choice: str, pending_id: str, style: str = "default") -> dict[str, Any]:
     return button(
         _safe(label, MAX_OPTION_LABEL),
@@ -104,13 +138,16 @@ def question_card(
     question: str,
     options: list[str],
     context: str = "",
+    descriptions: list[str] | None = None,
 ) -> dict[str, Any]:
     elements: list[dict[str, Any]] = [
         *_context_elements(context),
         md(_safe(question or "（问题为空）", MAX_QUESTION_CHARS)),
+        *_description_elements(options, descriptions),
         grey("点选后立即提交。"),
     ]
-    for index, option in enumerate(options):
+    display = _display_options(options, descriptions)
+    for index, option in enumerate(display):
         elements.append(
             _option_button(str(option), f"option:{index}", pending_id, "primary")
         )
@@ -144,11 +181,13 @@ def multi_card(
     selected: list[int] | None = None,
     error: str = "",
     context: str = "",
+    descriptions: list[str] | None = None,
 ) -> dict[str, Any]:
     selected_set = set(selected or [])
     elements: list[dict[str, Any]] = [
         *_context_elements(context),
         md(_safe(question or "（问题为空）", MAX_QUESTION_CHARS)),
+        *_description_elements(options, descriptions),
         grey("可多选；选好后点「提交」。"),
     ]
     if selected_set:
@@ -156,7 +195,8 @@ def multi_card(
     if error:
         elements.append(grey(error))
 
-    for index, option in enumerate(options):
+    display = _display_options(options, descriptions)
+    for index, option in enumerate(display):
         mark = "✓ " if index in selected_set else ""
         elements.append(
             _option_button(
@@ -210,10 +250,12 @@ def single_text_card(
     selected: int | None = None,
     error: str = "",
     context: str = "",
+    descriptions: list[str] | None = None,
 ) -> dict[str, Any]:
     elements: list[dict[str, Any]] = [
         *_context_elements(context),
         md(_safe(question or "（问题为空）", MAX_QUESTION_CHARS)),
+        *_description_elements(options, descriptions),
         grey("从下拉选择或补充文本；两者只取其一，文本优先。"),
     ]
     if error:
@@ -221,7 +263,7 @@ def single_text_card(
     questions = [
         {
             "question": question,
-            "options": options,
+            "options": _display_options(options, descriptions),
             "multi_select": False,
             "allow_free_text": True,
         }
@@ -239,10 +281,12 @@ def multi_text_card(
     selected: list[int] | None = None,
     error: str = "",
     context: str = "",
+    descriptions: list[str] | None = None,
 ) -> dict[str, Any]:
     elements: list[dict[str, Any]] = [
         *_context_elements(context),
         md(_safe(question or "（问题为空）", MAX_QUESTION_CHARS)),
+        *_description_elements(options, descriptions),
         grey("从下拉多选或补充文本；两者只取其一，文本优先。"),
     ]
     if error:
@@ -250,7 +294,7 @@ def multi_text_card(
     questions = [
         {
             "question": question,
-            "options": options,
+            "options": _display_options(options, descriptions),
             "multi_select": True,
             "allow_free_text": True,
         }
@@ -278,7 +322,18 @@ def multi_question_card(
         elements.append(grey(error))
 
     context_chars = min(len(context or ""), MAX_CONTEXT_CHARS)
-    budget = max(1500, TOTAL_QUESTION_BUDGET - context_chars)
+    desc_chars = sum(
+        min(len(str(desc or "")), MAX_OPTION_DESC_CHARS) + 3
+        for question in questions
+        for desc in (question.get("descriptions") or [])
+    )
+    # Descriptions add one rendered line per option; reserve room for that
+    # element overhead beyond their raw character count.
+    reserve = 1000 if desc_chars else 0
+    budget = max(
+        1500,
+        TOTAL_QUESTION_BUDGET - context_chars - min(desc_chars, 2000) - reserve,
+    )
     per_question_limit = min(
         MAX_PER_QUESTION_CHARS,
         max(300, budget // max(1, len(questions))),
@@ -301,12 +356,16 @@ def multi_question_card(
                 f"{_safe(str(question.get('question') or ''), per_question_limit)}**"
             )
         )
+        elements.extend(
+            _description_elements(options, question.get("descriptions") or [])
+        )
         if multi:
             elements.append(grey("可多选"))
         if question.get("allow_free_text"):
             continue
 
-        for o_index, option in enumerate(options):
+        display = _display_options(options, question.get("descriptions") or [])
+        for o_index, option in enumerate(display):
             mark = "✓ " if o_index in selected_set else ""
             elements.append(
                 _option_button(
@@ -318,7 +377,18 @@ def multi_question_card(
             )
 
     if has_free_text:
-        elements.append(_select_form(pending_id, questions))
+        display_questions = []
+        for question in questions:
+            options = list(question.get("options") or [])
+            display_questions.append(
+                {
+                    **question,
+                    "options": _display_options(
+                        options, question.get("descriptions") or []
+                    ),
+                }
+            )
+        elements.append(_select_form(pending_id, display_questions))
         elements.append(_cancel_button(pending_id))
     else:
         elements.append(

@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- `ask_user` gains `option_descriptions`: one line per option rendered as a
+  numbered "选项说明" block (60 chars each), with matching numbered buttons or
+  select options, so each choice carries its trade-off. Multi-question cards
+  accept per-question `descriptions`. The remote-mode hook instruction requires
+  them, and the card budget reserves room for the extra lines.
+
 ## [0.4.4] — 2026-12-19
 
 ### Fixed
