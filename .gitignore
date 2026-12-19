@@ -41,3 +41,4 @@ Thumbs.db
 
 # QA outcome artifacts
 *-test-outcome-*.md
+.mcp.json.bak.*
