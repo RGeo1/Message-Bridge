@@ -52,6 +52,8 @@
 
 **`/say` 多会话选择（2026-12-19，PR #33 已合并）**：同一项目有 ≥2 个活跃本地会话时先发选择卡（名称/状态/最近活动，编号对应），点击后投递；258 tests。记录见 `docs/record/2026-12-19-say-multi-session.md`。
 
+**破坏性命令远程确认（2026-12-19，PR #34 已合并）**：remote 模式关闭 gstack `destructive_guard` 并由 bridge 发飞书确认卡（local 恢复守卫）；261 tests。记录见 `docs/record/2026-12-19-destructive-remote.md`。
+
 **下一步（按需）：0.5.0 多 IM（暂不开发）/ 0.6.0 多 agent**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。

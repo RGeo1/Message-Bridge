@@ -1,5 +1,7 @@
 # 2026-12-19 破坏性命令远程确认：bridge 接管 gstack 守卫
 
+- 分支：`feat/destructive-remote` → PR #34 → main `03813e2`（已合并，CI green）
+
 ## 背景
 
 gstack 的 `destructive-guard-hook` 会在 PreToolUse 阶段拦截破坏性命令并弹本地确认。
