@@ -15,7 +15,7 @@ from typing import Any, Callable
 
 from .claude_host import ClaudeHost
 from .config import Config, default_state_dir, load_config
-from . import peer_session
+from . import gstack, peer_session
 from .control import ControlServer, request as control_request
 from .doctor import collect_checks
 from .feishu import FeishuTransport
@@ -379,6 +379,7 @@ def make_action_handler(
                 state = config.state_dir
                 save_mode(state, "remote")
                 apply_hook_mode(state, "remote")
+                gstack.set_destructive_guard(False)
                 ensure_serve(load_config(Path(project)))
             except Exception as exc:
                 return {
@@ -1044,6 +1045,7 @@ def cmd_remote(args: argparse.Namespace) -> int:
             )
         save_mode(state, "remote")
         apply_hook_mode(state, "remote")
+        gstack.set_destructive_guard(False)
         serve_ok = ensure_serve(config)
         print("远程模式已开启：权限/问题/进度将走飞书。", flush=True)
         print("计划审批请用 MCP“批准/修改”问题卡。", flush=True)
@@ -1073,6 +1075,7 @@ def cmd_remote(args: argparse.Namespace) -> int:
 
     save_mode(state, "local")
     apply_hook_mode(state, "local")
+    gstack.set_destructive_guard(True)
     print("本地模式已恢复：hooks 立即停止发飞书，原生权限/进度恢复。", flush=True)
     print(
         "建议重启/continue 本地 Claude Code 会话以恢复原生 AskUserQuestion。",
@@ -1099,6 +1102,7 @@ def cmd_mode(args: argparse.Namespace) -> int:
 
     save_mode(state, action)
     apply_hook_mode(state, action)
+    gstack.set_destructive_guard(action == "local")
     if action == "remote":
         print("已切换到远程模式。", flush=True)
         print(

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import re
 import threading
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,27 @@ ASK_REDIRECT = (
     "AskUserQuestion 在远程会话中不可用。请改用 mcp__bridge__ask_user，"
     "参数保持相同（question/options/multi_select/allow_free_text/questions）。"
 )
+
+# Destructive commands are confirmed on Feishu even in auto mode: bridge owns
+# this check while remote (gstack's local guard is off in this mode).
+DESTRUCTIVE_PATTERNS = [
+    re.compile(r"git\s+push\b[^\n]*(--force\b|--force-with-lease\b|\s-f\b|--delete\b|\s-d\b)", re.I),
+    re.compile(r"git\s+reset\s+--hard\b", re.I),
+    re.compile(r"git\s+clean\s+-[a-z]*f", re.I),
+    re.compile(r"git\s+branch\s+-D\b", re.I),
+    re.compile(r"Remove-Item\b[^\n]*-Recurse[^\n]*-Force", re.I),
+    re.compile(r"\brmdir\s+/s\b|\bdel\s+/[sq]\b", re.I),
+]
+RM_FLAGS = re.compile(r"\brm\s+-([a-zA-Z]+)")
+
+
+def is_destructive(command: str) -> bool:
+    text = command or ""
+    if any(pattern.search(text) for pattern in DESTRUCTIVE_PATTERNS):
+        return True
+    match = RM_FLAGS.search(text)
+    return bool(match and "r" in match.group(1) and "f" in match.group(1))
+
 
 REMOTE_INSTRUCTION = (
     "远程 HITL 已启用：需要用户做选择时，调用 mcp__bridge__ask_user"
@@ -155,6 +177,24 @@ class HookService:
     def _pretooluse(self, payload: dict[str, Any]) -> dict[str, Any]:
         tool = str(payload.get("tool_name") or "")
         mode = str(payload.get("permission_mode") or "default")
+        tool_input = payload.get("tool_input")
+        if not isinstance(tool_input, dict):
+            tool_input = {}
+        command = str(tool_input.get("command") or "")
+        if is_destructive(command):
+            session = self._session(payload)
+            if session is not None:
+                summary, _ = summarize_tool_input(tool, tool_input)
+                result = self._run(
+                    session.host._ask_permission(tool, summary, tool_input)
+                )
+                if isinstance(result, PermissionResultAllow):
+                    return {"action": "allow", "reason": "用户在飞书允许了破坏性操作"}
+                return {
+                    "action": "deny",
+                    "reason": getattr(result, "message", "")
+                    or "用户在飞书拒绝了破坏性操作。",
+                }
         if self.config.hook_respect_permission_mode:
             if mode in {"auto", "bypassPermissions", "dontAsk"}:
                 return {"action": "fallback"}

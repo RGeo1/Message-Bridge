@@ -109,6 +109,7 @@
 - **绑定后一键开启远程（2026-12-19，PR #32 已合并）**：项目绑定完成卡在未装 hooks 时显示「开启远程模式 / 稍后」；点击后自动装 hooks、切 remote、确保 serve，并提示重启项目会话；253 tests。记录见 `docs/record/2026-12-19-enable-remote-card.md`。
 - **README 精简（2026-12-19）**：重写为「安装 → 建应用 → init → 绑定并一键开启 → 重启会话 → 日常使用」的顺序手册，约 170 行；历史方案与细节仍见 PLAND/design/record。
 - **`/say` 多会话选择（2026-12-19，PR #33 已合并）**：同一项目 ≥2 个活跃本地会话时先发选择卡（名称/状态/最近活动，编号对应按钮），点击后投递；单会话保持直接发送；258 tests。记录见 `docs/record/2026-12-19-say-multi-session.md`。
+- **破坏性命令远程确认（2026-12-19，待提交）**：remote 模式关闭 gstack `destructive_guard`（local 恢复），由 bridge PreToolUse 匹配 `git push --force/--delete`、`reset --hard`、`rm -rf`、`Remove-Item -Recurse -Force` 等并发飞书卡（auto 模式也生效）；261 tests。记录见 `docs/record/2026-12-19-destructive-remote.md`。
 - **下一步（按需）**：0.5.0 多 IM / 0.6.0 多 agent；多 IM 暂不开发；无紧急任务。
 - 安装：GitHub Release 的 `feishu_develop_bridge-0.4.1-py3-none-any.whl`，需要 Python 3.14+。
 - 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。
