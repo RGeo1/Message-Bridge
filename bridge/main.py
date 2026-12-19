@@ -15,6 +15,7 @@ from typing import Any, Callable
 
 from .claude_host import ClaudeHost
 from .config import Config, default_state_dir, load_config
+from . import peer_session
 from .control import ControlServer, request as control_request
 from .doctor import collect_checks
 from .feishu import FeishuTransport
@@ -462,6 +463,52 @@ def make_action_handler(
 
         existing = store.get(pending_id)
         if existing is not None and existing.status == "open":
+            if existing.kind == "say_target":
+                project_name = str(existing.payload.get("project") or "项目")
+                if choice == "cancel":
+                    store.finish(existing.id, "done")
+                    send_notice("已取消发送")
+                    return {
+                        "ok": True,
+                        "toast": {"type": "info", "content": "已取消"},
+                        "update": done_card(
+                            Path(project_name).name, "会话", "已取消", "未发送"
+                        ),
+                    }
+                if not choice.startswith("say:"):
+                    return {
+                        "ok": False,
+                        "toast": {"type": "error", "content": "无效的会话选择"},
+                    }
+                key = choice.split(":", 1)[1]
+                text = str(existing.payload.get("text") or "")
+                try:
+                    sessions = peer_session.list_sessions(project_name)
+                    session = next(
+                        (
+                            item
+                            for item in sessions
+                            if peer_session.session_key(item) == key
+                        ),
+                        None,
+                    )
+                    if session is None:
+                        raise peer_session.PeerError("该会话已不在运行")
+                    label = peer_session.deliver_to(session, text)
+                except peer_session.PeerError as exc:
+                    return {
+                        "ok": False,
+                        "toast": {"type": "error", "content": f"发送失败：{exc}"},
+                    }
+                store.finish(existing.id, "done")
+                send_notice(f"已发送到本地会话（{label}）")
+                return {
+                    "ok": True,
+                    "toast": {"type": "success", "content": f"已发送到 {label}"},
+                    "update": done_card(
+                        Path(project_name).name, "会话", "已回答", f"已发送到 {label}"
+                    ),
+                }
             if existing.kind == "multi_question" and (
                 choice.startswith("pick:") or choice.startswith("toggle:")
             ):
@@ -1161,6 +1208,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         onboarding=onboarding,
         setup=setup,
         local_active=hook_service.has_active_local,
+        broker=broker,
     )
     transport.on_bot_added = make_bot_added_handler(
         config, transport, onboarding=onboarding, setup=setup

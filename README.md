@@ -17,7 +17,7 @@
 
 ## 安装（一次性）
 
-推荐全局工具，装完在任意目录可用：
+推荐**全局工具**，装完在任意目录可用：
 
 ```powershell
 uv tool install https://github.com/RGeo1/Message-Bridge/releases/download/v0.4.4/feishu_develop_bridge-0.4.4-py3-none-any.whl
@@ -29,7 +29,7 @@ uv tool install https://github.com/RGeo1/Message-Bridge/releases/download/v0.4.4
 feishu-bridge --help
 ```
 
-也可以在项目里单独装（不推荐和业务依赖混放）：
+也可以在**项目里单独装**（不推荐和业务依赖混放）：
 
 ```powershell
 python -m venv .venv
@@ -90,7 +90,7 @@ claude --continue
 | 命令 | 作用 |
 |---|---|
 | `/run <任务>` | 开新会话执行任务（`--new`/`--force` 强制新建） |
-| `/say <文字>` | 注入当前本地会话继续执行（实验性） |
+| `/say <文字>` | 注入当前本地会话继续执行；有多个会话时先发卡选择目标（实验性） |
 | `/sessions` | 列出本群会话 |
 | `/stop <短 id>` | 停止会话；卡片上也有停止按钮 |
 | `/progress` | 进度策略：`auto/off/milestones/interval`、`style`、`reset` |

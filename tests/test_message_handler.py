@@ -90,7 +90,9 @@ class FakeProgress:
         self.resets += 1
 
 
-def _setup(tmp_path: Path, progress=None, local_active=None, peer_deliver=None):
+def _setup(
+    tmp_path: Path, progress=None, local_active=None, peer_deliver=None, broker=None
+):
     project = tmp_path / "demo"
     project.mkdir()
     config = Config(
@@ -111,6 +113,7 @@ def _setup(tmp_path: Path, progress=None, local_active=None, peer_deliver=None):
         progress=progress,
         local_active=local_active,
         peer_deliver=peer_deliver,
+        broker=broker,
     )
     return project, manager, transport, handler
 
@@ -254,6 +257,51 @@ def test_say_reports_injection_failure(tmp_path: Path):
     handler(_payload(content=json.dumps({"text": "@_user_1 /say 继续"})))
     assert "注入失败" in transport.sent[0][1]
     assert "没有活跃" in transport.sent[0][1]
+
+
+def test_say_single_session_delivers_directly(tmp_path: Path, monkeypatch):
+    import bridge.message_handler as mh
+
+    monkeypatch.setattr(
+        mh.peer_session,
+        "list_sessions",
+        lambda project: [
+            {"sessionId": "aaaa1111-0000", "name": "会话A", "status": "idle"}
+        ],
+    )
+    monkeypatch.setattr(
+        mh.peer_session, "deliver_to", lambda session, text: "会话A · aaaa1111"
+    )
+    _, _, transport, handler = _setup(tmp_path)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /say 继续"})))
+    assert "已发送到本地会话" in transport.sent[0][1]
+    assert "会话A" in transport.sent[0][1]
+
+
+def test_say_multiple_sessions_sends_choice_card(tmp_path: Path, monkeypatch):
+    import bridge.message_handler as mh
+
+    class FakeBroker:
+        def create(self, kind, session_id, chat_id, payload, ttl_s):
+            from types import SimpleNamespace
+
+            assert kind == "say_target"
+            assert payload["text"] == "现在什么情况"
+            return SimpleNamespace(id="pid-say")
+
+    monkeypatch.setattr(
+        mh.peer_session,
+        "list_sessions",
+        lambda project: [
+            {"sessionId": "aaaa1111-0000", "name": "会话A", "status": "idle"},
+            {"sessionId": "bbbb2222-0000", "name": "会话B", "status": "busy"},
+        ],
+    )
+    _, _, transport, handler = _setup(tmp_path, broker=FakeBroker())
+    handler(_payload(content=json.dumps({"text": "@_user_1 /say 现在什么情况"})))
+    assert transport.cards
+    assert transport.cards[0][1]["header"]["title"]["content"] == "选择会话"
+    assert "2 个本地会话" in transport.sent[0][1]
 
 
 def test_say_without_text_shows_usage(tmp_path: Path):
