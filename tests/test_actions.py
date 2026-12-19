@@ -231,6 +231,53 @@ def test_enable_remote_later_keeps_mode(tmp_path: Path, monkeypatch):
     assert result["toast"]["type"] == "info"
 
 
+def test_say_target_delivers_to_chosen_session(tmp_path: Path, monkeypatch):
+    project = tmp_path / "demo"
+    project.mkdir()
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={},
+        allowed_open_ids={"ou_ok"},
+        bindings_path=tmp_path / "bindings.json",
+    )
+    bound = config.bind_project("oc_1", str(project))
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "say_target",
+        "say",
+        "oc_1",
+        {"text": "继续", "project": bound, "candidates": [{"key": "k1"}]},
+        60,
+    )
+    monkeypatch.setattr(
+        main_module.peer_session,
+        "list_sessions",
+        lambda project: [
+            {"sessionId": "k1", "name": "会话A", "status": "idle"}
+        ],
+    )
+    monkeypatch.setattr(
+        main_module.peer_session, "deliver_to", lambda session, text: "会话A · k1"
+    )
+    handler = make_action_handler(
+        config, PendingBroker(store), store, EventDeduper(tmp_path / "dedupe.json")
+    )
+
+    result = handler(
+        {"pending_id": pending.id, "choice": "say:k1"},
+        "ou_ok",
+        "ev-say",
+        "oc_1",
+        "msg",
+        {},
+    )
+
+    assert result["ok"] is True
+    assert "已发送" in result["toast"]["content"]
+
+
 def test_setup_form_reports_invalid_path(tmp_path: Path):
     config = Config(
         "app",

@@ -23,6 +23,7 @@ from .help import (
     setup_card,
     welcome_text,
 )
+from .router import say_target_card
 from .idempotency import EventDeduper
 
 if TYPE_CHECKING:
@@ -72,6 +73,7 @@ def make_message_handler(
     setup: Any = None,
     local_active: Callable[[str], bool] | None = None,
     peer_deliver: Callable[[str, str], str] | None = None,
+    broker: Any = None,
 ) -> Callable[[MessagePayload], None]:
     def reply(chat_id: str, text: str) -> None:
         try:
@@ -253,13 +255,53 @@ def make_message_handler(
                     f"消息太长：{len(text)} 字符，上限 {MAX_TASK_CHARS}。",
                 )
                 return
-            deliver = peer_deliver or peer_session.deliver
+            if peer_deliver is not None:
+                try:
+                    label = peer_deliver(project, text)
+                except peer_session.PeerError as exc:
+                    reply(chat_id, f"注入失败：{exc}")
+                    return
+                reply(chat_id, f"已发送到本地会话（{label}），等待它继续执行。")
+                return
             try:
-                label = deliver(project, text)
+                sessions = peer_session.list_sessions(project)
             except peer_session.PeerError as exc:
                 reply(chat_id, f"注入失败：{exc}")
                 return
-            reply(chat_id, f"已发送到本地会话（{label}），等待它继续执行。")
+            if not sessions:
+                reply(chat_id, "注入失败：该项目没有活跃的本地 Claude 会话")
+                return
+            if len(sessions) == 1 or broker is None:
+                try:
+                    label = peer_session.deliver_to(sessions[0], text)
+                except peer_session.PeerError as exc:
+                    reply(chat_id, f"注入失败：{exc}")
+                    return
+                reply(chat_id, f"已发送到本地会话（{label}），等待它继续执行。")
+                return
+            candidates = [
+                {
+                    "key": peer_session.session_key(session),
+                    "label": peer_session.session_label(session),
+                    "description": peer_session.session_description(session),
+                }
+                for session in sessions
+            ]
+            pending = broker.create(
+                "say_target",
+                "say",
+                chat_id,
+                {"text": text, "project": project, "candidates": candidates},
+                getattr(config, "ask_timeout_s", 1800.0),
+            )
+            send_card(
+                chat_id,
+                say_target_card(project_name, pending.id, candidates, text),
+            )
+            reply(
+                chat_id,
+                f"检测到 {len(sessions)} 个本地会话，请在上方卡片选择目标会话。",
+            )
             return
 
         if command.name == "sessions":

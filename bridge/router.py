@@ -155,6 +155,37 @@ def question_card(
     return card2("需要选择", project_name, "blue", elements)
 
 
+def say_target_card(
+    project_name: str,
+    pending_id: str,
+    candidates: list[dict[str, Any]],
+    text_preview: str,
+) -> dict[str, Any]:
+    elements: list[dict[str, Any]] = [
+        md(f"**将发送**\n{_safe(text_preview, 500)}"),
+        hr(),
+        md("**选择目标会话**"),
+    ]
+    for index, item in enumerate(candidates):
+        elements.append(
+            md(
+                f"{index + 1}. **{_safe(str(item.get('label') or ''), 100)}** — "
+                f"{_safe(str(item.get('description') or ''), 80)}"
+            )
+        )
+    elements.append(hr())
+    for index, item in enumerate(candidates):
+        elements.append(
+            button(
+                f"{index + 1}. {_safe(str(item.get('label') or ''), 60)}",
+                {"pending_id": pending_id, "choice": f"say:{item.get('key')}"},
+                "primary",
+            )
+        )
+    elements.append(_cancel_button(pending_id))
+    return card2("选择会话", project_name, "blue", elements)
+
+
 def plan_card(project_name: str, pending_id: str, plan_text: str) -> dict[str, Any]:
     safe_plan, changed = redact_text(plan_text, MAX_PLAN_CHARS)
     elements: list[dict[str, Any]] = [

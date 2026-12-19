@@ -1,4 +1,6 @@
 import json
+import os
+import time
 from pathlib import Path
 
 import pytest
@@ -80,7 +82,7 @@ def test_deliver_writes_auth_and_user_frames(tmp_path: Path, sessions_dir: Path)
     finally:
         monkeypatch.undo()
 
-    assert label == "abcd1234"
+    assert "abcd1234" in label
     assert len(captured) == 1
     path, payload, timeout = captured[0]
     assert path.endswith("cc-msg-test")
@@ -91,3 +93,26 @@ def test_deliver_writes_auth_and_user_frames(tmp_path: Path, sessions_dir: Path)
     assert auth == {"type": "auth", "token": "secret-token"}
     assert user["type"] == "user"
     assert user["message"] == {"role": "user", "content": "继续执行"}
+
+
+def test_list_sessions_orders_newest_first(tmp_path: Path, sessions_dir: Path):
+    project = tmp_path / "demo"
+    project.mkdir()
+    _write_session(sessions_dir, pid=11, cwd=project, session_id="aaaa1111-0000")
+    _write_session(sessions_dir, pid=12, cwd=project, session_id="bbbb2222-0000")
+    os.utime(sessions_dir / "11.json", (1000, 1000))
+    os.utime(sessions_dir / "12.json", (2000, 2000))
+
+    sessions = peer_session.list_sessions(project)
+    assert [item["pid"] for item in sessions] == [12, 11]
+
+
+def test_session_label_and_description():
+    session = {
+        "sessionId": "abcd1234-0000",
+        "name": "进度检查",
+        "status": "busy",
+        "updatedAt": time.time() * 1000,
+    }
+    assert "进度检查" in peer_session.session_label(session)
+    assert peer_session.session_description(session).startswith("执行中")

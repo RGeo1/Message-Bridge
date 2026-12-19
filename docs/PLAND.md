@@ -108,6 +108,7 @@
 - **Hook 超时修复（2026-12-19，待提交）**：loopback 客户端绕过系统代理（此前每个请求回退 ~10s）、hook 入口改为 `bridge.hook`（不导入 SDK 栈，~0.4s）、UserPromptSubmit 超时 10→30s；251 tests。记录见 `docs/record/2026-12-19-hook-timeout.md`。
 - **绑定后一键开启远程（2026-12-19，PR #32 已合并）**：项目绑定完成卡在未装 hooks 时显示「开启远程模式 / 稍后」；点击后自动装 hooks、切 remote、确保 serve，并提示重启项目会话；253 tests。记录见 `docs/record/2026-12-19-enable-remote-card.md`。
 - **README 精简（2026-12-19）**：重写为「安装 → 建应用 → init → 绑定并一键开启 → 重启会话 → 日常使用」的顺序手册，约 170 行；历史方案与细节仍见 PLAND/design/record。
+- **`/say` 多会话选择（2026-12-19，待提交）**：同一项目 ≥2 个活跃本地会话时先发选择卡（名称/状态/最近活动，编号对应按钮），点击后投递；单会话保持直接发送；258 tests。记录见 `docs/record/2026-12-19-say-multi-session.md`。
 - **下一步（按需）**：0.5.0 多 IM / 0.6.0 多 agent；多 IM 暂不开发；无紧急任务。
 - 安装：GitHub Release 的 `feishu_develop_bridge-0.4.1-py3-none-any.whl`，需要 Python 3.14+。
 - 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。

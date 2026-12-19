@@ -6,6 +6,13 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- `/say` with two or more running local sessions now sends a selection card
+  first: each session shows its Claude Code title, status and last activity,
+  numbered to match the buttons; the chosen session receives the message.
+  Single-session behaviour is unchanged.
+
+### Added
+
 - After a project is bound, the completion card offers **开启远程模式** when the
   project has no hooks yet. One tap installs hooks, switches the global mode to
   remote, ensures serve, and tells the user to restart that project's session.

@@ -17,12 +17,19 @@ from __future__ import annotations
 import json
 import os
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
 SESSIONS_DIR = Path.home() / ".claude" / "sessions"
 SUPPORTED_PEER_PROTOCOL = 1
 SEND_TIMEOUT_S = 5.0
+STATUS_LABELS = {
+    "idle": "空闲",
+    "busy": "执行中",
+    "shell": "终端",
+    "waiting": "等待输入",
+}
 
 
 class PeerError(RuntimeError):
@@ -39,8 +46,8 @@ def _matches(session: dict[str, Any], target: str) -> bool:
         return str(cwd).lower() == str(target).lower()
 
 
-def find_session(project: str | Path) -> dict[str, Any]:
-    """Return the newest interactive Claude session bound to `project`."""
+def list_sessions(project: str | Path) -> list[dict[str, Any]]:
+    """Return every interactive Claude session bound to `project`, newest first."""
     if not SESSIONS_DIR.is_dir():
         raise PeerError("未找到 Claude Code 会话登记目录")
     candidates: list[tuple[float, dict[str, Any]]] = []
@@ -60,10 +67,46 @@ def find_session(project: str | Path) -> dict[str, Any]:
         except OSError:
             mtime = 0.0
         candidates.append((mtime, data))
-    if not candidates:
-        raise PeerError("该项目没有活跃的本地 Claude 会话")
     candidates.sort(key=lambda item: item[0], reverse=True)
-    session = candidates[0][1]
+    return [data for _, data in candidates]
+
+
+def _ago(stamp: Any) -> str:
+    try:
+        seconds = float(stamp) / 1000.0
+    except (TypeError, ValueError):
+        return ""
+    delta = max(0.0, time.time() - seconds)
+    if delta < 60:
+        return "刚刚"
+    if delta < 3600:
+        return f"{int(delta // 60)} 分钟前"
+    return f"{int(delta // 3600)} 小时前"
+
+
+def session_key(session: dict[str, Any]) -> str:
+    return str(session.get("sessionId") or session.get("pid") or "")
+
+
+def session_label(session: dict[str, Any]) -> str:
+    name = str(session.get("name") or "").strip() or "未命名会话"
+    key = session_key(session)[:8]
+    return f"{name} · {key}" if key else name
+
+
+def session_description(session: dict[str, Any]) -> str:
+    status = str(session.get("status") or "").strip()
+    status_text = STATUS_LABELS.get(status, status or "未知")
+    ago = _ago(session.get("updatedAt") or session.get("statusUpdatedAt"))
+    return f"{status_text} · 最近活动 {ago}" if ago else status_text
+
+
+def find_session(project: str | Path) -> dict[str, Any]:
+    """Return the newest interactive Claude session bound to `project`."""
+    sessions = list_sessions(project)
+    if not sessions:
+        raise PeerError("该项目没有活跃的本地 Claude 会话")
+    session = sessions[0]
     if int(session.get("peerProtocol") or 0) != SUPPORTED_PEER_PROTOCOL:
         raise PeerError(
             f"会话协议版本不支持（{session.get('peerProtocol')}，"
@@ -112,9 +155,13 @@ def _write_pipe(path: str, payload: bytes, timeout: float) -> None:
         raise PeerError(f"写入本地会话失败：{error[0]}")
 
 
-def deliver(project: str | Path, text: str) -> str:
-    """Send `text` to the project's running local session; returns its label."""
-    session = find_session(project)
+def deliver_to(session: dict[str, Any], text: str) -> str:
+    """Send `text` to one specific session; returns its label."""
+    if int(session.get("peerProtocol") or 0) != SUPPORTED_PEER_PROTOCOL:
+        raise PeerError(
+            f"会话协议版本不支持（{session.get('peerProtocol')}，"
+            f"需要 {SUPPORTED_PEER_PROTOCOL}）"
+        )
     token = read_token(session)
     payload = (
         json.dumps({"type": "auth", "token": token}, ensure_ascii=False)
@@ -126,5 +173,9 @@ def deliver(project: str | Path, text: str) -> str:
         + "\n"
     ).encode("utf-8")
     _write_pipe(str(session["messagingSocketPath"]), payload, SEND_TIMEOUT_S)
-    session_id = str(session.get("sessionId") or "")
-    return session_id[:8] or "本地会话"
+    return session_label(session)
+
+
+def deliver(project: str | Path, text: str) -> str:
+    """Send `text` to the project's newest local session; returns its label."""
+    return deliver_to(find_session(project), text)
