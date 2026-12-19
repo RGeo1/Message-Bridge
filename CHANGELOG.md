@@ -6,6 +6,14 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- Remote mode owns destructive-command confirmation: `remote on` / `mode remote`
+  (and the binding card's one-tap enable) switch gstack's `destructive_guard`
+  off, and local mode turns it back on. The bridge's PreToolUse hook matches
+  `git push --force/--delete`, `git reset --hard`, `rm -rf`, `Remove-Item
+  -Recurse -Force` and similar, and asks on Feishu even in auto mode.
+
+### Added
+
 - `/say` with two or more running local sessions now sends a selection card
   first: each session shows its Claude Code title, status and last activity,
   numbered to match the buttons; the chosen session receives the message.

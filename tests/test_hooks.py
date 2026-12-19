@@ -11,6 +11,19 @@ from bridge.hooks_service import HookService
 from bridge.mode import load_mode, save_mode
 
 
+def test_destructive_command_patterns():
+    from bridge.hooks_service import is_destructive
+
+    assert is_destructive("git push origin --delete v1")
+    assert is_destructive("git push -f origin main")
+    assert is_destructive("git reset --hard HEAD~1")
+    assert is_destructive("rm -rf build")
+    assert is_destructive("rm -fr build")
+    assert is_destructive("Remove-Item .\\dist -Recurse -Force")
+    assert not is_destructive("git push origin main")
+    assert not is_destructive("rm build.txt")
+
+
 def test_installed_hooks_use_lightweight_entry(tmp_path: Path):
     project = tmp_path / "project"
     project.mkdir()

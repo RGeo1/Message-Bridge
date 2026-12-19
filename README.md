@@ -118,6 +118,7 @@ feishu-bridge autostart on  # 可选：登录后自动启动 serve
 ## 安全边界
 
 - bridge 只监听 loopback；操作人必须通过 `open_id` 白名单
+- remote 模式会关闭 gstack 的 `destructive_guard`，由 bridge 在飞书确认破坏性命令（`git push --force/--delete`、`reset --hard`、`rm -rf` 等）；切回 local 会自动恢复守卫
 - 一个飞书应用同时只能有一个 serve 长连接
 - 发往飞书的常规内容只有摘要、文件名、选项；会话结束回复是唯一全文例外（密钥仍脱敏）
 - 每个项目绑定一个群；一个群只对应一个项目
