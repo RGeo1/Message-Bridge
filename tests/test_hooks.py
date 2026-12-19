@@ -11,6 +11,25 @@ from bridge.hooks_service import HookService
 from bridge.mode import load_mode, save_mode
 
 
+def test_installed_hooks_use_lightweight_entry(tmp_path: Path):
+    project = tmp_path / "project"
+    project.mkdir()
+    install(project, state_dir=tmp_path)
+    settings = json.loads(
+        (project / ".claude" / "settings.json").read_text(encoding="utf-8")
+    )
+    entries = [
+        hook
+        for holders in settings["hooks"].values()
+        for holder in holders
+        if holder.get("_bridge_source")
+        for hook in holder.get("hooks", [])
+        if hook.get("_bridge_source")
+    ]
+    assert entries
+    assert all(hook["args"][1] == "bridge.hook" for hook in entries)
+
+
 def test_has_active_local_tracks_session_projects(tmp_path: Path):
     from types import SimpleNamespace
 

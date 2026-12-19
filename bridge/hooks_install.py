@@ -29,10 +29,11 @@ def _python() -> str:
 
 
 def _command(event: str) -> list[str]:
+    # `bridge.hook` imports only config/control; `bridge.main` pulls the whole
+    # SDK stack (~5s) and made every hook race the 10s timeout.
     return [
         "-m",
-        "bridge.main",
-        "hook",
+        "bridge.hook",
         event,
     ]
 
@@ -95,7 +96,7 @@ def _event_entries() -> dict[str, list[dict[str, Any]]]:
         ],
         "UserPromptSubmit": [
             {
-                "hooks": [_hook("userpromptsubmit", 10)],
+                "hooks": [_hook("userpromptsubmit", 30)],
                 "_bridge_source": SOURCE,
             }
         ],

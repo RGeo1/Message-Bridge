@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- UserPromptSubmit hooks were racing a 10s timeout: the control client routed
+  loopback through the Windows system proxy (~10s fallback) and hooks imported
+  the full SDK stack via `bridge.main` (~6s). Loopback now bypasses proxies,
+  hooks run through `bridge.hook` (~0.4s), and the hook timeout is 30s.
+
 ### Added
 
 - `ask_user` gains `option_descriptions`: one line per option rendered as a

@@ -13,10 +13,12 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Callable, cast
+from typing import TYPE_CHECKING, Any, Callable, cast
 
 from .config import Config
-from .session_manager import SessionManager
+
+if TYPE_CHECKING:  # control clients must not import the heavy SDK stack
+    from .session_manager import SessionManager
 
 CONTROL_FILE = "control.json"
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -227,6 +229,11 @@ class ControlServer:
         return Handler
 
 
+# Loopback must never go through a system proxy (Windows registry proxy made
+# every local call wait ~10s before falling back).
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def request(
     state_dir: Path,
     method: str,
@@ -247,7 +254,7 @@ def request(
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with _OPENER.open(req, timeout=timeout) as response:
             raw = response.read().decode("utf-8")
             return response.status, json.loads(raw or "{}")
     except urllib.error.HTTPError as exc:
