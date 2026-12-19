@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- After a project is bound, the completion card offers **开启远程模式** when the
+  project has no hooks yet. One tap installs hooks, switches the global mode to
+  remote, ensures serve, and tells the user to restart that project's session.
+
 ### Fixed
 
 - UserPromptSubmit hooks were racing a 10s timeout: the control client routed

@@ -106,6 +106,7 @@
 - **serve 隐藏窗口（2026-12-19，随 0.4.4 发布）**：`ensure_serve` 由 `DETACHED_PROCESS` 改为 `CREATE_NO_WINDOW`，后台 serve 不再弹出控制台窗口（此前关闭该窗口会连带杀掉 serve）。247 tests。记录见 `docs/record/2026-12-19-serve-window.md`。
 - **选项说明（2026-12-19，PR #31 已合并）**：`ask_user` 新增 `option_descriptions`（与 options 对齐），卡片渲染编号「选项说明」块并与按钮/下拉编号对应；多问题每题支持 `descriptions`；hook 指令要求必填；预算为说明行预留空间（最坏 28,779 bytes）。250 tests。记录见 `docs/record/2026-12-19-option-descriptions.md`。
 - **Hook 超时修复（2026-12-19，待提交）**：loopback 客户端绕过系统代理（此前每个请求回退 ~10s）、hook 入口改为 `bridge.hook`（不导入 SDK 栈，~0.4s）、UserPromptSubmit 超时 10→30s；251 tests。记录见 `docs/record/2026-12-19-hook-timeout.md`。
+- **绑定后一键开启远程（2026-12-19，待提交）**：项目绑定完成卡在未装 hooks 时显示「开启远程模式 / 稍后」；点击后自动装 hooks、切 remote、确保 serve，并提示重启项目会话；253 tests。记录见 `docs/record/2026-12-19-enable-remote-card.md`。
 - **下一步（按需）**：0.5.0 多 IM / 0.6.0 多 agent；多 IM 暂不开发；无紧急任务。
 - 安装：GitHub Release 的 `feishu_develop_bridge-0.4.1-py3-none-any.whl`，需要 Python 3.14+。
 - 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。

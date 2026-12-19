@@ -112,9 +112,20 @@ def make_message_handler(
         except Exception as exc:
             send_setup(chat_id, str(exc))
             return None
+        from .hooks_install import status as hooks_status
+
+        try:
+            hook_state = hooks_status(project)
+        except Exception:
+            hook_state = {}
+        offer_remote = not (
+            hook_state.get("hooks") == "true" and hook_state.get("mcp") == "true"
+        )
         send_card(
             chat_id,
-            binding_done_card(Path(project).name, project, chat_id),
+            binding_done_card(
+                Path(project).name, project, chat_id, offer_remote=offer_remote
+            ),
         )
         if setup is not None and setup.note_binding(chat_id, project):
             print(

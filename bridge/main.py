@@ -358,6 +358,40 @@ def make_action_handler(
                 "toast": {"type": "success", "content": f"已停止 {short_id}"},
             }
 
+        if action == "enable_remote":
+            project = str(value.get("project") or "").strip()
+            if not project or config.chat_id_for(project) != chat_id:
+                return {
+                    "ok": False,
+                    "toast": {"type": "error", "content": "项目与本群不匹配"},
+                }
+            if str(value.get("choice") or "") != "yes":
+                return {
+                    "ok": True,
+                    "toast": {
+                        "type": "info",
+                        "content": "稍后可在项目目录运行 feishu-bridge remote on",
+                    },
+                }
+            try:
+                install_hooks(project)
+                state = config.state_dir
+                save_mode(state, "remote")
+                apply_hook_mode(state, "remote")
+                ensure_serve(load_config(Path(project)))
+            except Exception as exc:
+                return {
+                    "ok": False,
+                    "toast": {"type": "error", "content": f"开启失败：{exc}"},
+                }
+            send_notice(
+                "已开启远程模式；请在项目目录重启 Claude 会话（claude --continue）。"
+            )
+            return {
+                "ok": True,
+                "toast": {"type": "success", "content": "已开启远程模式"},
+            }
+
         form_value = action_payload.get("form_value") or {}
         if "project_dir" in form_value:
             if event_id and not deduper.check_and_add(event_id):
@@ -382,11 +416,22 @@ def make_action_handler(
                     f"[bridge] setup complete chat={chat_id} project={project}",
                     flush=True,
                 )
+            try:
+                hook_state = hooks_status(project)
+            except Exception:
+                hook_state = {}
+            offer_remote = not (
+                hook_state.get("hooks") == "true"
+                and hook_state.get("mcp") == "true"
+            )
             return {
                 "ok": True,
                 "toast": {"type": "success", "content": "初始化完成"},
                 "update": binding_done_card(
-                    Path(project).name, project, chat_id
+                    Path(project).name,
+                    project,
+                    chat_id,
+                    offer_remote=offer_remote,
                 ),
             }
 
