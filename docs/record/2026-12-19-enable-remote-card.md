@@ -1,5 +1,7 @@
 # 2026-12-19 绑定后一键开启远程模式
 
+- 分支：`feat/enable-remote-card` → PR #32 → main `9168c95`（已合并，CI green）
+
 ## 背景
 
 新用户流程需要「绑定群 → 终端里 cd 项目 → feishu-bridge remote on → 重启会话」，
