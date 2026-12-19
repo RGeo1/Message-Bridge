@@ -1,5 +1,7 @@
 # 2026-12-19 选项说明：ask_user 新增 option_descriptions
 
+- 分支：`feat/option-descriptions` → PR #31 → main `765f8fe`（已合并，CI green）
+
 ## 背景
 
 用户在飞书选择时只有选项文字，不知道每个选项的代价/影响，仍需回终端看上下文。
