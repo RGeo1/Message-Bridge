@@ -45,6 +45,8 @@ REMOTE_INSTRUCTION = (
     "选项用「批准」「修改」；不要依赖 ExitPlanMode 的本地弹窗。"
     "调用 ask_user 时必须把判断所需的关键上下文放进 context 参数"
     "（方案要点、影响范围、关键数字等），不能只发一句话问题。"
+    "同时为每个选项提供一句说明（option_descriptions，写清影响/代价/"
+    "推荐度），让用户只看卡片就能判断。"
 )
 
 
@@ -209,6 +211,9 @@ class HookService:
                 allow_free_text=bool(payload.get("allow_free_text")),
                 questions=payload.get("questions") or [],
                 context=str(payload.get("context") or ""),
+                descriptions=[
+                    str(item) for item in (payload.get("option_descriptions") or [])
+                ],
             )
         )
         try:

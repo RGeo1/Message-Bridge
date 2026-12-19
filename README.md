@@ -2,7 +2,7 @@
 
 个人开发工具：在飞书里接收 Claude Code 的进度，点选待决选项，让会话继续执行。
 
-**状态**：**0.4.4 已发布**：问题卡新增「上下文」块（`ask_user` context 参数），远程选择不再缺判断依据；后台 serve 不再弹出控制台窗口。包含 `/say` 注入当前本地会话、卡片完整上下文、结束回复全文发送、`/run` 独立新会话与 `--force` 确认、`doctor` 自检与 serve 遥测。包含 `doctor` 就绪自检、serve 退出遥测、本地 Claude Code 会话接入（hooks + MCP、local/remote 模式）、`remote on/off`、`install.ps1` + `feishu-bridge init`、手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡、群内初始化与一条命令配置。238 tests。下一步按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
+**状态**：**0.4.4 已发布**：问题卡「上下文」块（`ask_user context`）、后台 serve 无窗口。main 另有未发布的**选项说明**（`ask_user option_descriptions`：每个选项附带一句代价/影响，与按钮编号对应）。包含 `/say` 注入当前本地会话、结束回复全文发送、`/run` 独立新会话与 `--force` 确认、`doctor` 自检与 serve 遥测、hooks/MCP 接入、`remote on/off`、`install.ps1` + `init`、手机 `/run`、自适应进度、`/stop`、多问题卡、Card 2.0、帮助卡与群内初始化。250 tests。下一步按需多 IM / 多 agent。总计划见 `docs/PLAND.md`。
 
 ## 目标
 

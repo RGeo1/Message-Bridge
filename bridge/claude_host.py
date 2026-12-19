@@ -81,10 +81,15 @@ def normalize_multi_questions(questions: list[dict[str, Any]]) -> list[dict[str,
         if len(options) > MAX_OPTIONS:
             raise ValueError(f"每题最多支持 {MAX_OPTIONS} 个选项")
         multi = bool(item.get("multi_select"))
+        raw_descriptions = (
+            item.get("descriptions") or item.get("option_descriptions") or []
+        )
+        descriptions = [str(desc or "") for desc in raw_descriptions][: len(options)]
         normalized.append(
             {
                 "question": question,
                 "options": options,
+                "descriptions": descriptions,
                 "multi_select": multi,
                 "allow_free_text": bool(item.get("allow_free_text")),
                 "selected": [] if multi else None,
@@ -317,16 +322,22 @@ class ClaudeHost:
         allow_free_text: bool = False,
         questions: list[dict[str, Any]] | None = None,
         context: str = "",
+        descriptions: list[str] | None = None,
     ) -> dict[str, Any]:
+        descriptions = list(descriptions or [])
         if questions:
             return await self._ask_multi_question(questions, context)
         if multi_select and options:
             if allow_free_text:
-                return await self._ask_multi_text(question, options, context)
-            return await self._ask_multi(question, options, context)
+                return await self._ask_multi_text(
+                    question, options, context, descriptions
+                )
+            return await self._ask_multi(question, options, context, descriptions)
         if allow_free_text:
             if options:
-                return await self._ask_single_text(question, options, context)
+                return await self._ask_single_text(
+                    question, options, context, descriptions
+                )
             return await self._ask_text(question, context)
         if not options:
             return _tool_text("（没有提供选项，请回到本地回答）")
@@ -338,13 +349,21 @@ class ClaudeHost:
                 "question": question,
                 "options": options,
                 "context": context,
+                "descriptions": descriptions,
                 "project": self.project_name,
             },
             self.config.ask_timeout_s,
         )
         sent = await self._send_pending_card(
             pending,
-            question_card(self.project_name, pending.id, question, options, context),
+            question_card(
+                self.project_name,
+                pending.id,
+                question,
+                options,
+                context,
+                descriptions,
+            ),
         )
         if not sent:
             return _tool_text("（bridge 无法发送飞书卡片，请回到本地回答）")
@@ -370,7 +389,11 @@ class ClaudeHost:
         return _tool_text(selected)
 
     async def _ask_multi(
-        self, question: str, options: list[str], context: str = ""
+        self,
+        question: str,
+        options: list[str],
+        context: str = "",
+        descriptions: list[str] | None = None,
     ) -> dict[str, Any]:
         pending = self.broker.create(
             "multi",
@@ -381,6 +404,7 @@ class ClaudeHost:
                 "options": options,
                 "selected": [],
                 "context": context,
+                "descriptions": list(descriptions or []),
                 "project": self.project_name,
             },
             self.config.ask_timeout_s,
@@ -388,7 +412,13 @@ class ClaudeHost:
         sent = await self._send_pending_card(
             pending,
             multi_card(
-                self.project_name, pending.id, question, options, [], context=context
+                self.project_name,
+                pending.id,
+                question,
+                options,
+                [],
+                context=context,
+                descriptions=descriptions,
             ),
         )
         if not sent:
@@ -474,7 +504,11 @@ class ClaudeHost:
         return _tool_text(str(answer))
 
     async def _ask_single_text(
-        self, question: str, options: list[str], context: str = ""
+        self,
+        question: str,
+        options: list[str],
+        context: str = "",
+        descriptions: list[str] | None = None,
     ) -> dict[str, Any]:
         pending = self.broker.create(
             "single_text",
@@ -485,6 +519,7 @@ class ClaudeHost:
                 "options": options,
                 "selected": None,
                 "context": context,
+                "descriptions": list(descriptions or []),
                 "project": self.project_name,
             },
             self.config.ask_timeout_s,
@@ -498,6 +533,7 @@ class ClaudeHost:
                 options,
                 selected=None,
                 context=context,
+                descriptions=descriptions,
             ),
         )
         if not sent:
@@ -529,7 +565,11 @@ class ClaudeHost:
         return _tool_text(str(answer))
 
     async def _ask_multi_text(
-        self, question: str, options: list[str], context: str = ""
+        self,
+        question: str,
+        options: list[str],
+        context: str = "",
+        descriptions: list[str] | None = None,
     ) -> dict[str, Any]:
         pending = self.broker.create(
             "multi_text",
@@ -540,6 +580,7 @@ class ClaudeHost:
                 "options": options,
                 "selected": [],
                 "context": context,
+                "descriptions": list(descriptions or []),
                 "project": self.project_name,
             },
             self.config.ask_timeout_s,
@@ -547,7 +588,13 @@ class ClaudeHost:
         sent = await self._send_pending_card(
             pending,
             multi_text_card(
-                self.project_name, pending.id, question, options, [], context=context
+                self.project_name,
+                pending.id,
+                question,
+                options,
+                [],
+                context=context,
+                descriptions=descriptions,
             ),
         )
         if not sent:

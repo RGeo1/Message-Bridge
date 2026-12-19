@@ -182,6 +182,54 @@ def test_question_card_shows_context():
     assert body.index("方案要点") < body.index("批准吗")
 
 
+def test_question_card_shows_option_descriptions():
+    card = question_card(
+        "demo",
+        "pid22",
+        "选哪个？",
+        ["发布", "仅本地"],
+        descriptions=["会提交、打 tag 并发 Release", "只改本地文件，不推送"],
+    )
+    body = _card_text(card)
+    assert "选项说明" in body
+    assert "会提交、打 tag 并发 Release" in body
+    assert "只改本地文件，不推送" in body
+    assert body.index("选哪个？") < body.index("选项说明")
+
+
+def test_multi_question_shows_per_question_descriptions():
+    card = multi_question_card(
+        "demo",
+        "pid23",
+        [
+            {
+                "question": "方案？",
+                "options": ["A", "B"],
+                "descriptions": ["方案 A 的代价", "方案 B 的代价"],
+            }
+        ],
+    )
+    body = _card_text(card)
+    assert "方案 A 的代价" in body
+    assert "方案 B 的代价" in body
+
+
+def test_multi_question_with_descriptions_stays_under_limit():
+    questions = [
+        {
+            "question": "问" * 2500,
+            "options": ["选" * 100] * 5,
+            "descriptions": ["说" * 120] * 5,
+        }
+        for _ in range(5)
+    ]
+    card = multi_question_card(
+        "demo", "pid24", questions, context="上" * 1500
+    )
+    size = len(json.dumps(card, ensure_ascii=False).encode("utf-8"))
+    assert size < 30 * 1024
+
+
 def test_single_text_card_shows_context():
     card = single_text_card("demo", "pid21", "q", ["A"], context="上下文示例")
     assert "上下文示例" in _card_text(card)

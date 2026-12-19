@@ -21,8 +21,8 @@ server = MCPServer(
     instructions=(
         "Use ask_user for questions that need the human. It sends a Feishu card "
         "and returns the selected answer. Always pass the decision context "
-        "(plan summary, key numbers, impact) in `context` so the card stands "
-        "alone on the phone."
+        "(plan summary, key numbers, impact) in `context`, and one line per "
+        "option in `option_descriptions`, so the card stands alone on the phone."
     ),
 )
 
@@ -59,11 +59,13 @@ async def ask_user(
     allow_free_text: bool = False,
     questions: list[dict[str, Any]] | None = None,
     context: str = "",
+    option_descriptions: list[str] | None = None,
 ) -> str:
     """Ask the human a question through Feishu and return their answer.
 
     Pass `context` (plan summary, key numbers, impact) so the card is
-    understandable without the local terminal.
+    understandable without the local terminal, and `option_descriptions`
+    (aligned with `options`) so each choice carries its trade-off.
     """
     return _call_bridge(
         {
@@ -75,6 +77,7 @@ async def ask_user(
             "allow_free_text": bool(allow_free_text),
             "questions": list(questions or []),
             "context": context,
+            "option_descriptions": list(option_descriptions or []),
         }
     )
 
