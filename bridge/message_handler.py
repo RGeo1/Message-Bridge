@@ -391,38 +391,32 @@ def make_message_handler(
             return
 
         if command.name == "continue":
-            arg = command.arg.strip()
-            parts = arg.split(maxsplit=1)
-            if len(parts) < 2:
-                reply(chat_id, "用法：/continue <短 id> <任务>（短 id 来自 /sessions）")
-                return
-            short, task = parts[0].strip(), parts[1].strip()
+            task = command.arg.strip()
             if not task:
-                reply(chat_id, "用法：/continue <短 id> <任务>")
+                reply(
+                    chat_id,
+                    "用法：/continue <任务>（继续当前会话；/sessions 查看，"
+                    "/switch <序号> 切换）",
+                )
                 return
             if len(task) > MAX_TASK_CHARS:
                 reply(chat_id, f"任务太长：{len(task)} 字符，上限 {MAX_TASK_CHARS}。")
                 return
-            records = [
-                item
-                for item in manager.list()
-                if item.get("chat_id") == chat_id
-                and str(item.get("id") or "").startswith(short)
-            ]
-            if not records:
-                reply(chat_id, "没有找到该会话；用 /sessions 查看本群会话。")
+            record = manager.current(chat_id)
+            if record is None:
+                reply(
+                    chat_id,
+                    "没有可继续的当前会话；请先 /run 或 /takeover 开始一个。",
+                )
                 return
-            if len(records) > 1:
-                reply(chat_id, "短 id 不唯一，请提供更长的前缀。")
-                return
-            record = records[0]
+            short = str(record.get("id") or "")[:8]
             if record.get("state") == "running":
-                reply(chat_id, "该会话仍在执行中，不能继续；请等它结束或先 /stop。")
+                reply(chat_id, "当前会话仍在执行中，不能继续；请等它结束或先 /stop。")
                 return
             session_id = str(record.get("session_id") or "")
             project_path = str(record.get("project") or "")
             if not session_id or not project_path:
-                reply(chat_id, "该会话缺少可恢复的上下文，无法继续。")
+                reply(chat_id, "当前会话缺少可恢复的上下文，无法继续。")
                 return
             try:
                 started = manager.submit(project_path, task, resume=session_id)
@@ -433,23 +427,88 @@ def make_message_handler(
             display = str(started.get("display_name") or project_name)
             reply(
                 chat_id,
-                f"已继续会话（{short}）：{display}（{short_new}）",
+                f"已继续当前会话（{short}）：{display}（{short_new}）",
+            )
+            return
+
+        if command.name == "switch":
+            arg = command.arg.strip()
+            if not arg:
+                reply(chat_id, "用法：/switch <序号>（序号来自 /sessions）")
+                return
+            chat_records = [
+                item for item in manager.list() if item.get("chat_id") == chat_id
+            ]
+            recent = chat_records[-10:]
+            record = None
+            if arg.isdigit():
+                index = int(arg)
+                if 1 <= index <= len(recent):
+                    record = recent[index - 1]
+                else:
+                    reply(
+                        chat_id,
+                        f"序号超出范围（当前 {len(recent)} 个会话）；用 /sessions 查看。",
+                    )
+                    return
+            else:
+                matches = [
+                    item
+                    for item in chat_records
+                    if str(item.get("id") or "").startswith(arg)
+                ]
+                if not matches:
+                    reply(chat_id, "没有找到该会话；用 /sessions 查看本群会话。")
+                    return
+                if len(matches) > 1:
+                    reply(chat_id, "短 id 不唯一，请提供更长的前缀或使用序号。")
+                    return
+                record = matches[0]
+            updated = manager.set_current(chat_id, str(record.get("id") or ""))
+            if updated is None:
+                reply(chat_id, "切换失败：会话不存在。")
+                return
+            reply(
+                chat_id,
+                f"已切换当前会话：{str(updated.get('id') or '')[:8]}  "
+                f"{updated.get('display_name') or ''}；之后 /continue 作用于它。",
             )
             return
 
         if command.name == "sessions":
             records = [item for item in manager.list() if item.get("chat_id") == chat_id]
-            if not records:
-                reply(chat_id, "本群暂无会话。")
-                return
             now = time.time()
-            lines = ["本群会话："]
-            for item in records[-10:]:
-                elapsed = int(max(0.0, now - float(item.get("started_at") or now)))
-                lines.append(
-                    f"{str(item.get('id') or '')[:8]}  {item.get('state')}  "
-                    f"{elapsed}s  {item.get('display_name') or ''}"
-                )
+            lines: list[str] = []
+            if records:
+                current = manager.current(chat_id) or {}
+                current_id = str(current.get("id") or "")
+                lines.append("托管会话（★ 为当前，/continue 默认作用于它）：")
+                for index, item in enumerate(records[-10:], 1):
+                    elapsed = int(
+                        max(0.0, now - float(item.get("started_at") or now))
+                    )
+                    mark = "★" if str(item.get("id") or "") == current_id else " "
+                    lines.append(
+                        f"{mark}{index}. {str(item.get('id') or '')[:8]}  "
+                        f"{item.get('state')}  {elapsed}s  "
+                        f"{item.get('display_name') or ''}"
+                    )
+            else:
+                lines.append("托管会话：暂无（/run 或 /takeover 创建）")
+            try:
+                local_sessions = peer_session.list_sessions(project)
+            except peer_session.PeerError:
+                local_sessions = []
+            lines.append("")
+            if local_sessions:
+                lines.append("本地会话（/say、/takeover 作用于它）：")
+                for item in local_sessions:
+                    lines.append(
+                        f"- {peer_session.session_label(item)}  "
+                        f"{peer_session.session_description(item)}"
+                    )
+            else:
+                lines.append("本地会话：无活跃进程")
             reply(chat_id, "\n".join(lines))
             return
 
@@ -493,6 +552,10 @@ def make_message_handler(
         if command.name == "stop":
             target = command.arg.strip()
             if not target:
+                current = manager.current(chat_id)
+                if current is not None and current.get("state") == "running":
+                    target = str(current.get("id") or "")
+            if not target:
                 running = [
                     item
                     for item in manager.list()
@@ -500,7 +563,7 @@ def make_message_handler(
                     and item.get("state") == "running"
                 ]
                 if running:
-                    lines = ["用法：/stop <短 id>", "", "运行中的会话："]
+                    lines = ["用法：/stop（停止当前会话）或 /stop <序号/短 id>", "", "运行中的会话："]
                     lines.extend(
                         f"{str(item.get('id') or '')[:8]}  "
                         f"{item.get('display_name') or ''}"
@@ -508,7 +571,7 @@ def make_message_handler(
                     )
                     reply(chat_id, "\n".join(lines))
                 else:
-                    reply(chat_id, "用法：/stop <短 id>（当前没有运行中的会话）")
+                    reply(chat_id, "当前没有运行中的会话。")
                 return
             try:
                 record = manager.stop(target)

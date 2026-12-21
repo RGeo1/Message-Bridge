@@ -252,7 +252,7 @@ def test_multi_question_card_with_context_stays_under_limit():
         for _ in range(5)
     ]
     card = multi_question_card(
-        "demo", "pid14", questions, context="上" * 1500
+        "demo", "pid14", questions, context="上" * 3000
     )
     size = len(json.dumps(card, ensure_ascii=False).encode("utf-8"))
     assert size < 30 * 1024

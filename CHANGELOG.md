@@ -6,6 +6,11 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- `/run`'s "local session still running" guard now reads the live Claude
+  registry instead of the in-memory hook map, which could hold a stale entry
+  after a session exited without firing Stop (it contradicted `/say`).
+- `/sessions` numbers each session and `/continue` accepts that number instead
+  of a random short id.
 - `/say` selection keys sessions by pid instead of sessionId. Two terminals can
   continue the same conversation (same sessionId); only the pid distinguishes
   the processes, so picking a card no longer delivers to the wrong one.
@@ -14,8 +19,14 @@ All notable changes to this project are documented here.
   the full SDK stack via `bridge.main` (~6s). Loopback now bypasses proxies,
   hooks run through `bridge.hook` (~0.4s), and the hook timeout is 30s.
 
-### Added
+### Changed
 
+- Question-card context allows up to 3000 chars (was 1500) and the remote-mode
+  hook instruction now demands the full plan/table in `context`, not a summary.
+- Remote session UX: every group has a **current session**. `/continue <task>`
+  resumes it without an id (`/c` alias), `/switch <n>` changes it, `/sessions`
+  lists hosted sessions (numbered, ★ = current) plus local sessions, and
+  `/stop` defaults to the current session.
 - `/continue <short-id> <task>`: resumes a finished bridge-hosted session
   (same conversation) so a /takeover or /run session can keep going remotely.
   Refuses while the session is still running; same-group sessions only.
