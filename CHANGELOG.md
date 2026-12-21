@@ -4,35 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
-### Added
-
-- `/say` now tells you when the target session is not idle: the reply says the
-  message is queued and will be handled after the current turn (previously it
-  looked delivered with no response).
-
-### Added
-
-- Remote mode owns destructive-command confirmation: `remote on` / `mode remote`
-  (and the binding card's one-tap enable) switch gstack's `destructive_guard`
-  off, and local mode turns it back on. The bridge's PreToolUse hook matches
-  `git push --force/--delete`, `git reset --hard`, `rm -rf`, `Remove-Item
-  -Recurse -Force` and similar, and asks on Feishu even in auto mode.
-
-### Added
-
-- `/say` with two or more running local sessions now sends a selection card
-  first: each session shows its Claude Code title, status and last activity,
-  numbered to match the buttons; the chosen session receives the message.
-  Single-session behaviour is unchanged.
-
-### Added
-
-- After a project is bound, the completion card offers **开启远程模式** when the
-  project has no hooks yet. One tap installs hooks, switches the global mode to
-  remote, ensures serve, and tells the user to restart that project's session.
-
 ### Fixed
 
+- `/say` selection keys sessions by pid instead of sessionId. Two terminals can
+  continue the same conversation (same sessionId); only the pid distinguishes
+  the processes, so picking a card no longer delivers to the wrong one.
 - UserPromptSubmit hooks were racing a 10s timeout: the control client routed
   loopback through the Windows system proxy (~10s fallback) and hooks imported
   the full SDK stack via `bridge.main` (~6s). Loopback now bypasses proxies,
@@ -40,6 +16,22 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- `/say` now tells you when the target session is not idle: the reply says the
+  message is queued and will be handled after the current turn (previously it
+  looked delivered with no response). The reply also points at Claude Code's
+  `/btw` side question for an immediate local answer.
+- Remote mode owns destructive-command confirmation: `remote on` / `mode remote`
+  (and the binding card's one-tap enable) switch gstack's `destructive_guard`
+  off, and local mode turns it back on. The bridge's PreToolUse hook matches
+  `git push --force/--delete`, `git reset --hard`, `rm -rf`, `Remove-Item
+  -Recurse -Force` and similar, and asks on Feishu even in auto mode.
+- `/say` with two or more running local sessions now sends a selection card
+  first: each session shows its Claude Code title, status and last activity,
+  numbered to match the buttons; the chosen session receives the message.
+  Single-session behaviour is unchanged.
+- After a project is bound, the completion card offers **开启远程模式** when the
+  project has no hooks yet. One tap installs hooks, switches the global mode to
+  remote, ensures serve, and tells the user to restart that project's session.
 - `ask_user` gains `option_descriptions`: one line per option rendered as a
   numbered "选项说明" block (60 chars each), with matching numbered buttons or
   select options, so each choice carries its trade-off. Multi-question cards

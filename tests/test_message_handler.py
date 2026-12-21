@@ -295,6 +295,7 @@ def test_say_busy_session_reports_queue(tmp_path: Path, monkeypatch):
     handler(_payload(content=json.dumps({"text": "@_user_1 /say 继续"})))
     assert "正在执行" in transport.sent[0][1]
     assert "排队" in transport.sent[0][1]
+    assert "/btw" in transport.sent[0][1]
 
 
 def test_say_multiple_sessions_sends_choice_card(tmp_path: Path, monkeypatch):

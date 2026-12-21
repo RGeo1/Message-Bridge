@@ -107,6 +107,15 @@ def test_list_sessions_orders_newest_first(tmp_path: Path, sessions_dir: Path):
     assert [item["pid"] for item in sessions] == [12, 11]
 
 
+def test_same_session_two_processes_get_distinct_keys():
+    first = {"pid": 4872, "sessionId": "21214821-0000", "name": "同一个会话"}
+    second = {"pid": 22264, "sessionId": "21214821-0000", "name": "同一个会话"}
+    assert peer_session.session_key(first) == "pid:4872"
+    assert peer_session.session_key(second) == "pid:22264"
+    assert peer_session.session_key(first) != peer_session.session_key(second)
+    assert "pid4872" in peer_session.session_label(first)
+
+
 def test_session_label_and_description():
     session = {
         "sessionId": "abcd1234-0000",

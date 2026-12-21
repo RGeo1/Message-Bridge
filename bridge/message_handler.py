@@ -282,7 +282,9 @@ def make_message_handler(
                     reply(
                         chat_id,
                         f"已发送到本地会话（{label}）。它正在执行当前任务，"
-                        "消息已排队，等这一轮结束后处理。",
+                        "消息已排队，等这一轮结束后处理。\n"
+                        "若你在电脑前、想立即得到答复，可用 Claude Code 的 "
+                        "`/btw <问题>` 旁问（不打断当前任务）。",
                     )
                 else:
                     reply(chat_id, f"已发送到本地会话（{label}），等待它继续执行。")

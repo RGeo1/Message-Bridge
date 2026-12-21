@@ -506,8 +506,10 @@ def make_action_handler(
                 notice = f"已发送到本地会话（{label}）"
                 detail = f"已发送到 {label}"
                 if busy:
-                    notice += "；会话正在执行，消息已排队"
-                    detail += "（会话正在执行，消息已排队）"
+                    notice += "；会话正在执行，消息已排队（电脑前可用 /btw 旁问）"
+                    detail += (
+                        "（会话正在执行，消息已排队；电脑前可用 `/btw` 旁问）"
+                    )
                 send_notice(notice)
                 return {
                     "ok": True,
