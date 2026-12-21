@@ -518,6 +518,72 @@ def make_action_handler(
                         Path(project_name).name, "会话", "已回答", detail
                     ),
                 }
+            if existing.kind == "takeover":
+                project_name = str(existing.payload.get("project") or "项目")
+                label = str(existing.payload.get("label") or "本地会话")
+                if choice == "cancel":
+                    store.finish(existing.id, "done")
+                    send_notice("已取消接管")
+                    return {
+                        "ok": True,
+                        "toast": {"type": "info", "content": "已取消"},
+                        "update": done_card(
+                            Path(project_name).name, "会话", "已取消", "未接管"
+                        ),
+                    }
+                if choice != "confirm":
+                    return {
+                        "ok": False,
+                        "toast": {"type": "error", "content": "无效的接管操作"},
+                    }
+                pid = existing.payload.get("pid")
+                session_id = str(existing.payload.get("session_id") or "")
+                task = str(existing.payload.get("task") or "")
+                manager = (manager_holder or {}).get("manager")
+                try:
+                    sessions = peer_session.list_sessions(project_name)
+                    session = next(
+                        (
+                            item
+                            for item in sessions
+                            if item.get("pid") == pid
+                        ),
+                        None,
+                    )
+                    if session is None:
+                        raise peer_session.PeerError("该会话已不在运行")
+                    if peer_session.will_queue(session):
+                        raise peer_session.PeerError("会话已不空闲，已取消接管")
+                    if not session_id:
+                        raise peer_session.PeerError("缺少会话 id，无法恢复")
+                    if not peer_session.terminate(pid):
+                        raise peer_session.PeerError("结束本地进程失败")
+                    if manager is None:
+                        raise peer_session.PeerError("会话管理器不可用")
+                    record = manager.submit(
+                        project_name, task, resume=session_id
+                    )
+                except Exception as exc:
+                    return {
+                        "ok": False,
+                        "toast": {"type": "error", "content": f"接管失败：{exc}"},
+                    }
+                store.finish(existing.id, "done")
+                short = str(record.get("id") or "")[:8]
+                send_notice(f"已接管本地会话（{label}），新会话 {short} 正在执行")
+                return {
+                    "ok": True,
+                    "toast": {
+                        "type": "success",
+                        "content": f"已接管，会话 {short}",
+                    },
+                    "update": done_card(
+                        Path(project_name).name,
+                        "会话",
+                        "已回答",
+                        f"已接管 {label}，新会话 {short}",
+                    ),
+                }
             if existing.kind == "multi_question" and (
                 choice.startswith("pick:") or choice.startswith("toggle:")
             ):

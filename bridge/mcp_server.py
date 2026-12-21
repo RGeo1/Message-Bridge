@@ -85,3 +85,7 @@ async def ask_user(
 def main() -> int:
     server.run("stdio")
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -16,6 +16,11 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- `/takeover <task>`: stops the project's idle local Claude process and resumes
+  the same conversation in a bridge-hosted session, so remote commands execute
+  with full permission/plan cards. Confirmation card warns that the local window
+  closes; `--pid` selects among multiple sessions. `/run --continue` was not used
+  (the command name is `/takeover`).
 - `/say` now tells you when the target session is not idle: the reply says the
   message is queued and will be handled after the current turn (previously it
   looked delivered with no response). The reply also points at Claude Code's

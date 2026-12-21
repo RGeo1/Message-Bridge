@@ -14,6 +14,7 @@ HELP_TEXT = (
     "/run <任务> — 开新会话执行任务（独立会话，不接入本地窗口；本地会话"
     "运行时需 /run --force 确认）\n"
     "/say <文字> — 把消息注入当前本地会话，让它继续执行（实验性）\n"
+    "/takeover <任务> — 接管当前本地会话的同一对话，由 bridge 继续执行\n"
     "/sessions — 查看本群会话\n"
     "/progress — 查看/调整进度推送（auto/off/milestones/interval）\n"
     "/stop <短 id> — 停止一个会话\n"
@@ -47,6 +48,15 @@ def parse_command(text: str) -> Command:
             return Command("unknown", clean)
     if name in HELP_ALIASES:
         return Command("help", arg)
-    if name in {"run", "say", "sessions", "progress", "stop", "bind", "rebind"}:
+    if name in {
+        "run",
+        "say",
+        "takeover",
+        "sessions",
+        "progress",
+        "stop",
+        "bind",
+        "rebind",
+    }:
         return Command(name, arg)
     return Command("unknown", clean)
