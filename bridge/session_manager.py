@@ -88,21 +88,37 @@ class SessionManager:
     def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         self.loop = loop
 
-    def submit(self, project: str, prompt: str, permission_mode: str = "default") -> dict[str, Any]:
+    def submit(
+        self,
+        project: str,
+        prompt: str,
+        permission_mode: str = "default",
+        resume: str | None = None,
+    ) -> dict[str, Any]:
         """Thread-safe entry point used by the loopback control server."""
         if self.loop is None:
             raise RuntimeError("SessionManager.bind_loop() must be called first")
         future = asyncio.run_coroutine_threadsafe(
-            self._submit_async(project, prompt, permission_mode), self.loop
+            self._submit_async(project, prompt, permission_mode, resume), self.loop
         )
         return future.result(timeout=15)
 
     async def _submit_async(
-        self, project: str, prompt: str, permission_mode: str
+        self,
+        project: str,
+        prompt: str,
+        permission_mode: str,
+        resume: str | None = None,
     ) -> dict[str, Any]:
-        return self.start(project, prompt, permission_mode)
+        return self.start(project, prompt, permission_mode, resume=resume)
 
-    def start(self, project: str, prompt: str, permission_mode: str = "default") -> dict[str, Any]:
+    def start(
+        self,
+        project: str,
+        prompt: str,
+        permission_mode: str = "default",
+        resume: str | None = None,
+    ) -> dict[str, Any]:
         if self.loop is None:
             raise RuntimeError("SessionManager.bind_loop() must be called first")
         permission_mode = validate_permission_mode(permission_mode)
@@ -137,12 +153,18 @@ class SessionManager:
         with self._lock:
             self._records[session_id] = record
             self._prune_locked()
-        record.task = self.loop.create_task(self._run(record, host, prompt))
+        record.task = self.loop.create_task(self._run(record, host, prompt, resume))
         return record.to_dict()
 
-    async def _run(self, record: SessionRecord, host: ClaudeHost, prompt: str) -> None:
+    async def _run(
+        self,
+        record: SessionRecord,
+        host: ClaudeHost,
+        prompt: str,
+        resume: str | None = None,
+    ) -> None:
         try:
-            record.session_id = await host.run(prompt)
+            record.session_id = await host.run(prompt, resume=resume)
             record.state = "done"
         except asyncio.CancelledError:
             if record.state != "stopped":

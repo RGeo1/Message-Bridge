@@ -278,6 +278,77 @@ def test_say_target_delivers_to_chosen_session(tmp_path: Path, monkeypatch):
     assert "已发送" in result["toast"]["content"]
 
 
+def test_takeover_confirm_resumes_same_session(tmp_path: Path, monkeypatch):
+    project = tmp_path / "demo"
+    project.mkdir()
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={},
+        allowed_open_ids={"ou_ok"},
+        bindings_path=tmp_path / "bindings.json",
+    )
+    bound = config.bind_project("oc_1", str(project))
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "takeover",
+        "takeover",
+        "oc_1",
+        {
+            "task": "继续",
+            "project": bound,
+            "pid": 42,
+            "session_id": "sess-1",
+            "label": "会话A · pid42",
+        },
+        60,
+    )
+
+    class FakeManager:
+        def __init__(self):
+            self.calls = []
+
+        def submit(self, project, task, permission_mode="default", resume=None):
+            self.calls.append((project, task, resume))
+            return {"id": "abcd1234"}
+
+    manager = FakeManager()
+    calls: dict[str, object] = {}
+    monkeypatch.setattr(
+        main_module.peer_session,
+        "list_sessions",
+        lambda project: [
+            {"pid": 42, "sessionId": "sess-1", "name": "会话A", "status": "idle"}
+        ],
+    )
+    monkeypatch.setattr(
+        main_module.peer_session,
+        "terminate",
+        lambda pid, timeout_s=10.0: calls.setdefault("pid", pid) or True,
+    )
+    handler = make_action_handler(
+        config,
+        PendingBroker(store),
+        store,
+        EventDeduper(tmp_path / "dedupe.json"),
+        manager_holder={"manager": manager},
+    )
+
+    result = handler(
+        {"pending_id": pending.id, "choice": "confirm"},
+        "ou_ok",
+        "ev-takeover",
+        "oc_1",
+        "msg",
+        {},
+    )
+
+    assert result["ok"] is True
+    assert calls["pid"] == 42
+    assert manager.calls == [(bound, "继续", "sess-1")]
+
+
 def test_setup_form_reports_invalid_path(tmp_path: Path):
     config = Config(
         "app",

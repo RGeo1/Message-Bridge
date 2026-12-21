@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import json
 import os
+import signal
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -104,6 +106,39 @@ def session_label(session: dict[str, Any]) -> str:
     if pid not in (None, ""):
         suffix += f" · pid{pid}"
     return f"{name}{suffix}"
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def terminate(pid: Any, timeout_s: float = 10.0) -> bool:
+    """Stop a local Claude process so its conversation can be resumed elsewhere."""
+    try:
+        target = int(pid)
+    except (TypeError, ValueError):
+        return False
+    try:
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/PID", str(target), "/T", "/F"],
+                capture_output=True,
+                timeout=timeout_s,
+            )
+        else:
+            os.kill(target, signal.SIGTERM)
+    except Exception:  # noqa: BLE001 - reported through the return value
+        return False
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        if not _pid_alive(target):
+            return True
+        time.sleep(0.2)
+    return not _pid_alive(target)
 
 
 def will_queue(session: dict[str, Any]) -> bool:

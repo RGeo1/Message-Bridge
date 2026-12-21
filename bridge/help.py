@@ -48,6 +48,21 @@ HELP_TOPICS: dict[str, dict[str, Any]] = {
             "首次投递可能需要在本地窗口点一次「允许」。",
         ],
     },
+    "takeover": {
+        "title": "/takeover 接管会话",
+        "usage": "/takeover <任务>",
+        "summary": "结束当前本地会话进程，由 bridge 接管同一对话继续执行。",
+        "examples": [
+            "@机器人 /takeover 继续把移动端修复收尾并提交",
+            "@机器人 /takeover --pid 4872 继续刚才的任务",
+        ],
+        "notes": [
+            "仅空闲会话可接管；执行中的不能接管。",
+            "本地窗口会关闭，对话上下文保留；结束后可 claude --continue 回到本地。",
+            "接管后权限/计划走飞书卡，可以远程批准执行。",
+            "多个会话时用 --pid 指定。",
+        ],
+    },
     "sessions": {
         "title": "/sessions 查看会话",
         "usage": "/sessions",
@@ -102,7 +117,7 @@ HELP_TOPICS: dict[str, dict[str, Any]] = {
     },
 }
 
-_ORDER = ["run", "say", "sessions", "stop", "progress", "bind", "help"]
+_ORDER = ["run", "say", "takeover", "sessions", "stop", "progress", "bind", "help"]
 
 
 def _topic_elements(topic: dict[str, Any]) -> list[dict[str, Any]]:

@@ -273,7 +273,9 @@ def install(
     servers[MCP_NAME] = {
         "type": "stdio",
         "command": _python(),
-        "args": ["-m", "bridge.main", "mcp"],
+        # Light entry: `bridge.main` pulls the SDK stack (~6.5s) and made the
+        # stdio handshake race the client's startup timeout.
+        "args": ["-m", "bridge.mcp_server"],
         "env": {"PYTHONIOENCODING": "utf-8"},
         "timeout": 1860000,
     }

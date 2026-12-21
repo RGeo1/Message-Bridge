@@ -112,6 +112,8 @@
 - **破坏性命令远程确认（2026-12-19，PR #34 已合并）**：remote 模式关闭 gstack `destructive_guard`（local 恢复），由 bridge PreToolUse 匹配 `git push --force/--delete`、`reset --hard`、`rm -rf`、`Remove-Item -Recurse -Force` 等并发飞书卡（auto 模式也生效）；261 tests。记录见 `docs/record/2026-12-19-destructive-remote.md`。
 - **`/say` 忙碌提示（2026-12-21，PR #35 已合并）**：投递时检查会话状态，非 idle（执行中/终端/等待）时明确回复「消息已排队，等当前任务结束后处理」，并提示电脑前可用 `/btw` 旁问；选择卡投递同样提示；263 tests。记录见 `docs/record/2026-12-21-say-busy-notice.md`。
 - **`/say` 会话标识改 pid（2026-12-21，PR #36 已合并）**：同一会话被两个进程 `claude -c` 续开时 sessionId 相同，选择卡会指错进程；改为按 pid 标识，标签追加 pid；263 tests。
+- **`/takeover` 接管同一对话（2026-12-21，待提交）**：结束空闲本地会话进程，bridge 用 `resume=<session-id>` 托管同一对话继续执行，权限/计划走飞书卡；确认卡警告本地窗口关闭，`--pid` 多会话选择；268 tests。记录见 `docs/record/2026-12-21-takeover.md`。
+- **MCP 启动瘦身（2026-12-21）**：`.mcp.json` 由 `-m bridge.main mcp` 改为 `-m bridge.mcp_server`，启动 6.5s→1.6s，避免握手超时；需重新安装 hooks 并重启会话。
 - **下一步（按需）**：0.5.0 多 IM / 0.6.0 多 agent；多 IM 暂不开发；无紧急任务。
 - 安装：GitHub Release 的 `feishu_develop_bridge-0.4.1-py3-none-any.whl`，需要 Python 3.14+。
 - 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。

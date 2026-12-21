@@ -324,6 +324,63 @@ def test_say_multiple_sessions_sends_choice_card(tmp_path: Path, monkeypatch):
     assert "2 个本地会话" in transport.sent[0][1]
 
 
+class _FakeTakeoverBroker:
+    def create(self, kind, session_id, chat_id, payload, ttl_s):
+        from types import SimpleNamespace
+
+        assert kind == "takeover"
+        assert payload["session_id"] == "sess-1"
+        return SimpleNamespace(id="pid-takeover")
+
+
+def test_takeover_idle_sends_card(tmp_path: Path, monkeypatch):
+    import bridge.message_handler as mh
+
+    monkeypatch.setattr(
+        mh.peer_session,
+        "list_sessions",
+        lambda project: [
+            {"pid": 42, "sessionId": "sess-1", "name": "会话A", "status": "idle"}
+        ],
+    )
+    _, _, transport, handler = _setup(tmp_path, broker=_FakeTakeoverBroker())
+    handler(_payload(content=json.dumps({"text": "@_user_1 /takeover 继续"})))
+    assert transport.cards
+    assert transport.cards[0][1]["header"]["title"]["content"] == "接管会话"
+    assert "确认卡" in transport.sent[0][1]
+
+
+def test_takeover_busy_session_refused(tmp_path: Path, monkeypatch):
+    import bridge.message_handler as mh
+
+    monkeypatch.setattr(
+        mh.peer_session,
+        "list_sessions",
+        lambda project: [
+            {"pid": 42, "sessionId": "sess-1", "name": "会话A", "status": "busy"}
+        ],
+    )
+    _, _, transport, handler = _setup(tmp_path, broker=_FakeTakeoverBroker())
+    handler(_payload(content=json.dumps({"text": "@_user_1 /takeover 继续"})))
+    assert "不能接管" in transport.sent[0][1]
+
+
+def test_takeover_multiple_sessions_requires_pid(tmp_path: Path, monkeypatch):
+    import bridge.message_handler as mh
+
+    monkeypatch.setattr(
+        mh.peer_session,
+        "list_sessions",
+        lambda project: [
+            {"pid": 1, "sessionId": "a", "name": "A", "status": "idle"},
+            {"pid": 2, "sessionId": "b", "name": "B", "status": "idle"},
+        ],
+    )
+    _, _, transport, handler = _setup(tmp_path, broker=_FakeTakeoverBroker())
+    handler(_payload(content=json.dumps({"text": "@_user_1 /takeover 继续"})))
+    assert "--pid" in transport.sent[0][1]
+
+
 def test_say_without_text_shows_usage(tmp_path: Path):
     _, _, transport, handler = _setup(tmp_path)
     handler(_payload(content=json.dumps({"text": "@_user_1 /say"})))

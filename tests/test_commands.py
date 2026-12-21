@@ -21,6 +21,10 @@ def test_parse_commands_without_args():
     )
 
 
+def test_parse_takeover():
+    assert parse_command("@_user_1 /takeover 继续") == Command("takeover", "继续")
+
+
 def test_parse_unknown_command():
     assert parse_command("@_user_1 /deploy now") == Command("unknown", "/deploy now")
     assert parse_command("plain text") == Command("unknown", "plain text")

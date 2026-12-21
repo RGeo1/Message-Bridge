@@ -23,7 +23,7 @@ from .help import (
     setup_card,
     welcome_text,
 )
-from .router import say_target_card
+from .router import say_target_card, takeover_card
 from .idempotency import EventDeduper
 
 if TYPE_CHECKING:
@@ -311,6 +311,82 @@ def make_message_handler(
             reply(
                 chat_id,
                 f"检测到 {len(sessions)} 个本地会话，请在上方卡片选择目标会话。",
+            )
+            return
+
+        if command.name == "takeover":
+            raw = command.arg.strip()
+            pid_filter: int | None = None
+            task = raw
+            if raw.startswith("--pid "):
+                parts = raw.split(maxsplit=2)
+                try:
+                    pid_filter = int(parts[1])
+                except (IndexError, ValueError):
+                    reply(chat_id, "用法：/takeover --pid <pid> <任务>")
+                    return
+                task = parts[2].strip() if len(parts) > 2 else ""
+            if not task:
+                reply(chat_id, "用法：/takeover <任务>（多个会话时 /takeover --pid <pid> <任务>）")
+                return
+            if len(task) > MAX_TASK_CHARS:
+                reply(chat_id, f"任务太长：{len(task)} 字符，上限 {MAX_TASK_CHARS}。")
+                return
+            try:
+                sessions = peer_session.list_sessions(project)
+            except peer_session.PeerError as exc:
+                reply(chat_id, f"接管失败：{exc}")
+                return
+            if pid_filter is not None:
+                sessions = [
+                    item for item in sessions if item.get("pid") == pid_filter
+                ]
+                if not sessions:
+                    reply(chat_id, f"未找到 pid={pid_filter} 的活跃会话")
+                    return
+            if not sessions:
+                reply(chat_id, "接管失败：该项目没有活跃的本地 Claude 会话")
+                return
+            if len(sessions) > 1:
+                labels = "；".join(
+                    peer_session.session_label(item) for item in sessions
+                )
+                reply(
+                    chat_id,
+                    f"检测到多个会话：{labels}。\n"
+                    "请用 /takeover --pid <pid> <任务> 指定要接管的会话。",
+                )
+                return
+            session = sessions[0]
+            if peer_session.will_queue(session):
+                reply(
+                    chat_id,
+                    "该会话当前不在空闲状态（执行中/终端），不能接管；"
+                    "请等它空闲后再试。",
+                )
+                return
+            if broker is None:
+                reply(chat_id, "接管失败：pending broker 不可用")
+                return
+            label = peer_session.session_label(session)
+            pending = broker.create(
+                "takeover",
+                "takeover",
+                chat_id,
+                {
+                    "task": task,
+                    "project": project,
+                    "pid": session.get("pid"),
+                    "session_id": str(session.get("sessionId") or ""),
+                    "label": label,
+                },
+                getattr(config, "ask_timeout_s", 1800.0),
+            )
+            send_card(chat_id, takeover_card(project_name, pending.id, label, task))
+            reply(
+                chat_id,
+                "已发送接管确认卡：确认后会关闭本地窗口，"
+                "由 bridge 接管同一对话继续执行。",
             )
             return
 

@@ -186,6 +186,32 @@ def say_target_card(
     return card2("选择会话", project_name, "blue", elements)
 
 
+def takeover_card(
+    project_name: str,
+    pending_id: str,
+    session_label: str,
+    task: str,
+) -> dict[str, Any]:
+    elements: list[dict[str, Any]] = [
+        md(f"**将接管会话**\n{_safe(session_label, 120)}"),
+        md(f"**任务**\n{_safe(task, 500)}"),
+        md(
+            "**注意**\n"
+            "- 本地 Claude Code 窗口会被关闭\n"
+            "- 仅空闲会话可接管；执行中的不能接管\n"
+            "- 待确认的操作会丢失，但对话上下文完整保留\n"
+            "- 接管后权限/计划走飞书卡；结束后可 `claude --continue` 回到本地"
+        ),
+        button(
+            "确认接管",
+            {"pending_id": pending_id, "choice": "confirm"},
+            "primary",
+        ),
+        _cancel_button(pending_id),
+    ]
+    return card2("接管会话", project_name, "orange", elements)
+
+
 def plan_card(project_name: str, pending_id: str, plan_text: str) -> dict[str, Any]:
     safe_plan, changed = redact_text(plan_text, MAX_PLAN_CHARS)
     elements: list[dict[str, Any]] = [
