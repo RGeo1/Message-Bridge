@@ -1,6 +1,7 @@
 # 2026-12-21 `/say` 目标忙碌提示
 
 - 分支：`feat/say-busy-notice` → PR #35 → main `6b2af16`（已合并，CI green）
+- 后续：`/btw` 提示与 pid 标识随 PR #36（`0f3a810`）合并
 
 ## 现象
 
