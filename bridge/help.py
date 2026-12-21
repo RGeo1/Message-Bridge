@@ -63,6 +63,20 @@ HELP_TOPICS: dict[str, dict[str, Any]] = {
             "多个会话时用 --pid 指定。",
         ],
     },
+    "continue": {
+        "title": "/continue 继续会话",
+        "usage": "/continue <短 id> <任务>",
+        "summary": "继续一个已结束的 bridge 会话（同一对话上下文），用于接管或 /run 之后的多轮对话。",
+        "examples": [
+            "@机器人 /sessions",
+            "@机器人 /continue a1b2c3d4 继续把测试补齐并提交",
+        ],
+        "notes": [
+            "短 id 来自 /sessions 或提交回执；只列本群会话。",
+            "会话仍在执行时不能继续，先 /stop 或等它结束。",
+            "继续后会创建一个新的托管会话，但恢复的是同一段对话。",
+        ],
+    },
     "sessions": {
         "title": "/sessions 查看会话",
         "usage": "/sessions",
@@ -117,7 +131,17 @@ HELP_TOPICS: dict[str, dict[str, Any]] = {
     },
 }
 
-_ORDER = ["run", "say", "takeover", "sessions", "stop", "progress", "bind", "help"]
+_ORDER = [
+    "run",
+    "say",
+    "takeover",
+    "continue",
+    "sessions",
+    "stop",
+    "progress",
+    "bind",
+    "help",
+]
 
 
 def _topic_elements(topic: dict[str, Any]) -> list[dict[str, Any]]:

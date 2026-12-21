@@ -390,6 +390,53 @@ def make_message_handler(
             )
             return
 
+        if command.name == "continue":
+            arg = command.arg.strip()
+            parts = arg.split(maxsplit=1)
+            if len(parts) < 2:
+                reply(chat_id, "用法：/continue <短 id> <任务>（短 id 来自 /sessions）")
+                return
+            short, task = parts[0].strip(), parts[1].strip()
+            if not task:
+                reply(chat_id, "用法：/continue <短 id> <任务>")
+                return
+            if len(task) > MAX_TASK_CHARS:
+                reply(chat_id, f"任务太长：{len(task)} 字符，上限 {MAX_TASK_CHARS}。")
+                return
+            records = [
+                item
+                for item in manager.list()
+                if item.get("chat_id") == chat_id
+                and str(item.get("id") or "").startswith(short)
+            ]
+            if not records:
+                reply(chat_id, "没有找到该会话；用 /sessions 查看本群会话。")
+                return
+            if len(records) > 1:
+                reply(chat_id, "短 id 不唯一，请提供更长的前缀。")
+                return
+            record = records[0]
+            if record.get("state") == "running":
+                reply(chat_id, "该会话仍在执行中，不能继续；请等它结束或先 /stop。")
+                return
+            session_id = str(record.get("session_id") or "")
+            project_path = str(record.get("project") or "")
+            if not session_id or not project_path:
+                reply(chat_id, "该会话缺少可恢复的上下文，无法继续。")
+                return
+            try:
+                started = manager.submit(project_path, task, resume=session_id)
+            except Exception as exc:
+                reply(chat_id, f"继续失败：{exc}")
+                return
+            short_new = str(started.get("id") or "")[:8]
+            display = str(started.get("display_name") or project_name)
+            reply(
+                chat_id,
+                f"已继续会话（{short}）：{display}（{short_new}）",
+            )
+            return
+
         if command.name == "sessions":
             records = [item for item in manager.list() if item.get("chat_id") == chat_id]
             if not records:

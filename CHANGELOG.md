@@ -16,6 +16,9 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- `/continue <short-id> <task>`: resumes a finished bridge-hosted session
+  (same conversation) so a /takeover or /run session can keep going remotely.
+  Refuses while the session is still running; same-group sessions only.
 - `/takeover <task>`: stops the project's idle local Claude process and resumes
   the same conversation in a bridge-hosted session, so remote commands execute
   with full permission/plan cards. Confirmation card warns that the local window

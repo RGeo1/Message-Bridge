@@ -15,6 +15,7 @@ HELP_TEXT = (
     "运行时需 /run --force 确认）\n"
     "/say <文字> — 把消息注入当前本地会话，让它继续执行（实验性）\n"
     "/takeover <任务> — 接管当前本地会话的同一对话，由 bridge 继续执行\n"
+    "/continue <短 id> <任务> — 继续一个已完成的 bridge 会话\n"
     "/sessions — 查看本群会话\n"
     "/progress — 查看/调整进度推送（auto/off/milestones/interval）\n"
     "/stop <短 id> — 停止一个会话\n"
@@ -52,6 +53,7 @@ def parse_command(text: str) -> Command:
         "run",
         "say",
         "takeover",
+        "continue",
         "sessions",
         "progress",
         "stop",
