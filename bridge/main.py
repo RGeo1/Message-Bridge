@@ -556,10 +556,15 @@ def make_action_handler(
                         raise peer_session.PeerError("会话已不空闲，已取消接管")
                     if not session_id:
                         raise peer_session.PeerError("缺少会话 id，无法恢复")
-                    if not peer_session.terminate(pid):
-                        raise peer_session.PeerError("结束本地进程失败")
+                    # Validate everything that could fail AFTER the kill first:
+                    # never terminate the local session and then discover the
+                    # replacement cannot start.
                     if manager is None:
                         raise peer_session.PeerError("会话管理器不可用")
+                    if not config.chat_id_for(project_name):
+                        raise peer_session.PeerError("项目未绑定飞书群")
+                    if not peer_session.terminate(pid):
+                        raise peer_session.PeerError("结束本地进程失败")
                     record = manager.submit(
                         project_name, task, resume=session_id
                     )

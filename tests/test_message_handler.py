@@ -318,6 +318,25 @@ def test_say_busy_session_reports_queue(tmp_path: Path, monkeypatch):
     assert "/btw" in transport.sent[0][1]
 
 
+def test_say_shell_session_reports_non_idle(tmp_path: Path, monkeypatch):
+    import bridge.message_handler as mh
+
+    monkeypatch.setattr(
+        mh.peer_session,
+        "list_sessions",
+        lambda project: [
+            {"pid": 42, "sessionId": "s", "name": "A", "status": "shell"}
+        ],
+    )
+    monkeypatch.setattr(
+        mh.peer_session, "deliver_to", lambda session, text: "A · s"
+    )
+    _, _, transport, handler = _setup(tmp_path)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /say 在吗"})))
+    assert "不是空闲状态" in transport.sent[0][1]
+    assert "正在执行当前任务" not in transport.sent[0][1]
+
+
 def test_say_multiple_sessions_sends_choice_card(tmp_path: Path, monkeypatch):
     import bridge.message_handler as mh
 
