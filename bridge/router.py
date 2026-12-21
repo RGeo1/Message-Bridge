@@ -33,7 +33,7 @@ MAX_QUESTION_CHARS = 2000
 MAX_PER_QUESTION_CHARS = 2000
 MAX_PLAN_CHARS = 3000
 MAX_CARD_DETAIL = 1500
-MAX_CONTEXT_CHARS = 1500
+MAX_CONTEXT_CHARS = 3000
 MAX_OPTION_DESC_CHARS = 60
 # Total question text in one multi-question card, so the card JSON stays well
 # under Feishu's 30KB cap (5 x 2000 CJK chars alone would be ~42KB).

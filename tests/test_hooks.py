@@ -43,7 +43,8 @@ def test_installed_hooks_use_lightweight_entry(tmp_path: Path):
     assert all(hook["args"][1] == "bridge.hook" for hook in entries)
 
 
-def test_has_active_local_tracks_session_projects(tmp_path: Path):
+def test_has_active_local_uses_live_registry(tmp_path: Path, monkeypatch):
+    import bridge.peer_session as peer_session
     from types import SimpleNamespace
 
     service = HookService(
@@ -56,14 +57,43 @@ def test_has_active_local_tracks_session_projects(tmp_path: Path):
     )
     project = tmp_path / "demo"
     project.mkdir()
-    other = tmp_path / "other"
-    other.mkdir()
+    # A stale in-memory entry must not win over the live registry.
+    service._sessions["s1"] = SimpleNamespace(
+        host=SimpleNamespace(project_dir=project)
+    )
+    monkeypatch.setattr(peer_session, "list_sessions", lambda p: [])
+    assert service.has_active_local(project) is False
+
+    monkeypatch.setattr(
+        peer_session, "list_sessions", lambda p: [{"pid": 1, "sessionId": "x"}]
+    )
+    assert service.has_active_local(str(project)) is True
+
+
+def test_has_active_local_falls_back_to_memory(tmp_path: Path, monkeypatch):
+    import bridge.peer_session as peer_session
+    from types import SimpleNamespace
+
+    service = HookService(
+        Config("app", "secret", tmp_path),
+        transport=None,
+        store=None,
+        broker=None,
+        progress=None,
+        loop=None,
+    )
+    project = tmp_path / "demo"
+    project.mkdir()
+
+    def broken(project):
+        raise peer_session.PeerError("registry missing")
+
+    monkeypatch.setattr(peer_session, "list_sessions", broken)
+    assert service.has_active_local(project) is False
     service._sessions["s1"] = SimpleNamespace(
         host=SimpleNamespace(project_dir=project)
     )
     assert service.has_active_local(project) is True
-    assert service.has_active_local(str(project)) is True
-    assert service.has_active_local(other) is False
 
 
 def test_hooks_install_status_uninstall(tmp_path: Path):

@@ -23,9 +23,9 @@ def test_parse_commands_without_args():
 
 def test_parse_takeover():
     assert parse_command("@_user_1 /takeover 继续") == Command("takeover", "继续")
-    assert parse_command("@_user_1 /continue abcd1234 继续") == Command(
-        "continue", "abcd1234 继续"
-    )
+    assert parse_command("@_user_1 /continue 继续") == Command("continue", "继续")
+    assert parse_command("@_user_1 /c 继续") == Command("continue", "继续")
+    assert parse_command("@_user_1 /switch 2") == Command("switch", "2")
 
 
 def test_parse_unknown_command():

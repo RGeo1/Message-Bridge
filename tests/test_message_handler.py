@@ -40,8 +40,19 @@ class FakeManager:
         self.submitted: list[tuple[str, str]] = []
         self.resumed: list[str] = []
         self.records: list[dict] = []
+        self.current_record: dict | None = None
         self.stopped: list[str] = []
         self.stop_error: str | None = None
+
+    def current(self, chat_id: str) -> dict | None:
+        return self.current_record
+
+    def set_current(self, chat_id: str, session_id: str) -> dict | None:
+        for item in self.records:
+            if item.get("id") == session_id:
+                self.current_record = item
+                return item
+        return None
 
     def stop(self, session_id: str) -> dict:
         if self.stop_error:
@@ -390,45 +401,107 @@ def test_takeover_multiple_sessions_requires_pid(tmp_path: Path, monkeypatch):
     assert "--pid" in transport.sent[0][1]
 
 
-def test_continue_resumes_finished_session(tmp_path: Path):
+def test_continue_resumes_current_session_without_id(tmp_path: Path):
+    project, manager, transport, handler = _setup(tmp_path)
+    manager.current_record = {
+        "id": "abcd1234efgh",
+        "chat_id": "oc_1",
+        "state": "done",
+        "session_id": "sess-9",
+        "project": str(project),
+        "display_name": "demo · abcd",
+    }
+    handler(_payload(content=json.dumps({"text": "@_user_1 /continue 继续任务"})))
+    assert manager.submitted == [(str(project), "继续任务")]
+    assert manager.resumed == ["sess-9"]
+    assert "已继续当前会话" in transport.sent[0][1]
+
+
+def test_continue_without_current_session_guides(tmp_path: Path):
+    _, manager, transport, handler = _setup(tmp_path)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /continue 继续任务"})))
+    assert manager.submitted == []
+    assert "/run" in transport.sent[0][1] and "/takeover" in transport.sent[0][1]
+
+
+def test_switch_changes_current_and_continue_uses_it(tmp_path: Path):
     project, manager, transport, handler = _setup(tmp_path)
     manager.records = [
         {
-            "id": "abcd1234efgh",
+            "id": "aaaa1111bbbb",
             "chat_id": "oc_1",
             "state": "done",
-            "session_id": "sess-9",
+            "session_id": "sess-a",
             "project": str(project),
-            "display_name": "demo · abcd",
-        }
+        },
+        {
+            "id": "cccc2222dddd",
+            "chat_id": "oc_1",
+            "state": "done",
+            "session_id": "sess-c",
+            "project": str(project),
+        },
     ]
+    handler(_payload(content=json.dumps({"text": "@_user_1 /switch 2"})))
+    assert manager.current_record is not None
+    assert manager.current_record["id"] == "cccc2222dddd"
+
     handler(
-        _payload(content=json.dumps({"text": "@_user_1 /continue abcd1234 继续任务"}))
+        _payload(
+            message_id="om_switch_continue",
+            event_id="ev_switch_continue",
+            content=json.dumps({"text": "@_user_1 /continue 继续任务"}),
+        )
     )
-    assert manager.submitted == [(str(project), "继续任务")]
-    assert manager.resumed == ["sess-9"]
-    assert "已继续会话" in transport.sent[0][1]
+    assert manager.resumed == ["sess-c"]
+
+
+def test_stop_defaults_to_current_running_session(tmp_path: Path):
+    _, manager, transport, handler = _setup(tmp_path)
+    manager.current_record = {
+        "id": "abcd1234efgh",
+        "chat_id": "oc_1",
+        "state": "running",
+        "session_id": "sess-9",
+        "display_name": "demo · abcd",
+    }
+    handler(_payload(content=json.dumps({"text": "@_user_1 /stop"})))
+    assert manager.stopped == ["abcd1234efgh"]
+    assert "已停止" in transport.sent[0][1]
+
+
+def test_sessions_listing_is_numbered_and_marks_current(tmp_path: Path):
+    _, manager, transport, handler = _setup(tmp_path)
+    record = {
+        "id": "abcd1234efgh",
+        "chat_id": "oc_1",
+        "state": "done",
+        "started_at": time.time(),
+        "display_name": "demo · abcd",
+    }
+    manager.records = [record]
+    manager.current_record = record
+    handler(_payload(content=json.dumps({"text": "@_user_1 /sessions"})))
+    text = transport.sent[0][1]
+    assert "★1. abcd1234" in text
+    assert "本地会话：" in text
 
 
 def test_continue_refuses_running_session(tmp_path: Path):
     project, manager, transport, handler = _setup(tmp_path)
-    manager.records = [
-        {
-            "id": "abcd1234efgh",
-            "chat_id": "oc_1",
-            "state": "running",
-            "session_id": "sess-9",
-            "project": str(project),
-        }
-    ]
-    handler(
-        _payload(content=json.dumps({"text": "@_user_1 /continue abcd1234 继续任务"}))
-    )
+    manager.current_record = {
+        "id": "abcd1234efgh",
+        "chat_id": "oc_1",
+        "state": "running",
+        "session_id": "sess-9",
+        "project": str(project),
+    }
+    handler(_payload(content=json.dumps({"text": "@_user_1 /continue 继续任务"})))
     assert manager.submitted == []
     assert "仍在执行" in transport.sent[0][1]
 
 
-def test_continue_requires_short_id_and_task(tmp_path: Path):
+def test_continue_without_task_shows_usage(tmp_path: Path):
     _, manager, transport, handler = _setup(tmp_path)
     handler(_payload(content=json.dumps({"text": "@_user_1 /continue"})))
     assert "用法" in transport.sent[0][1]
@@ -493,7 +566,8 @@ def test_sessions_filters_by_chat(tmp_path: Path):
 def test_sessions_with_no_records(tmp_path: Path):
     _, _, transport, handler = _setup(tmp_path)
     handler(_payload(content=json.dumps({"text": "@_user_1 /sessions"})))
-    assert "暂无会话" in transport.sent[0][1]
+    assert "托管会话：暂无" in transport.sent[0][1]
+    assert "本地会话：无活跃进程" in transport.sent[0][1]
 
 
 def test_stop_session(tmp_path: Path):

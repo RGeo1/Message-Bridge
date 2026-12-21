@@ -115,6 +115,9 @@
 - **`/takeover` 接管同一对话（2026-12-21，PR #37 已合并）**：结束空闲本地会话进程，bridge 用 `resume=<session-id>` 托管同一对话继续执行，权限/计划走飞书卡；确认卡警告本地窗口关闭，`--pid` 多会话选择；268 tests。记录见 `docs/record/2026-12-21-takeover.md`。
 - **MCP 启动瘦身（2026-12-21）**：`.mcp.json` 由 `-m bridge.main mcp` 改为 `-m bridge.mcp_server`，启动 6.5s→1.6s，避免握手超时；需重新安装 hooks 并重启会话。
 - **`/continue` 继续已结束会话（2026-12-21，PR #38 已合并）**：按短 id 找到本群已完成的 bridge 会话，用 `resume=<session-id>` 继续同一对话；执行中的拒绝；271 tests。记录见 `docs/record/2026-12-21-takeover.md`。
+- **`/run` 守卫与序号选择（2026-12-21，待提交）**：`/run` 的"本地会话活跃"改为读取实时会话登记（内存 hook 状态可能陈旧，曾出现 `/run` 说有会话、`/say` 说没有）；`/sessions` 增加序号，`/continue` 支持用序号；274 tests。
+- **远程会话交互重设计（2026-12-21，待提交）**：每个群有「当前会话」；`/continue <任务>` 不再需要 id（`/c` 别名），`/switch <序号>` 切换，`/sessions` 分托管（序号+★当前）与本地（pid/状态）两段，`/stop` 默认停当前；`/run` 守卫改用实时登记；276 tests。记录见 `docs/record/2026-12-21-session-ux.md`。
+- **卡片上下文上限提升（2026-12-21，待提交）**：问题卡 context 1500→3000 字符，hook 指令要求放完整方案/表格而非摘要；最坏卡片 27,566 bytes；276 tests。
 - **下一步（按需）**：0.5.0 多 IM / 0.6.0 多 agent；多 IM 暂不开发；无紧急任务。
 - 安装：GitHub Release 的 `feishu_develop_bridge-0.4.1-py3-none-any.whl`，需要 Python 3.14+。
 - 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。

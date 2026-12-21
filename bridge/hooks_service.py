@@ -65,8 +65,9 @@ REMOTE_INSTRUCTION = (
     "（不要使用 AskUserQuestion，它已被禁用）。"
     "需要计划审批时，先用文字给出计划，然后调用 mcp__bridge__ask_user，"
     "选项用「批准」「修改」；不要依赖 ExitPlanMode 的本地弹窗。"
-    "调用 ask_user 时必须把判断所需的关键上下文放进 context 参数"
-    "（方案要点、影响范围、关键数字等），不能只发一句话问题。"
+    "调用 ask_user 时必须把判断所需的上下文完整放进 context 参数"
+    "（方案全文/对照表/影响范围/关键数字），可到 3000 字符，"
+    "不要只给摘要或缩写。"
     "同时为每个选项提供一句说明（option_descriptions，写清影响/代价/"
     "推荐度），让用户只看卡片就能判断。"
 )
@@ -134,7 +135,17 @@ class HookService:
             return session
 
     def has_active_local(self, project: str | Path) -> bool:
-        """True when a local Claude session for `project` is still running."""
+        """True when a local Claude session for `project` is still running.
+
+        Claude Code's on-disk registry is authoritative: the in-memory map can
+        hold a stale entry when a session exits without firing Stop.
+        """
+        from .peer_session import PeerError, list_sessions
+
+        try:
+            return bool(list_sessions(project))
+        except PeerError:
+            pass
         try:
             target = Path(project).resolve()
         except OSError:

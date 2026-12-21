@@ -83,6 +83,7 @@ class SessionManager:
         self.progress = progress
         self.loop: asyncio.AbstractEventLoop | None = None
         self._lock = threading.RLock()
+        self._current: dict[str, str] = {}
         self._records: dict[str, SessionRecord] = {}
 
     def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
@@ -152,6 +153,7 @@ class SessionManager:
         record.host = host
         with self._lock:
             self._records[session_id] = record
+            self._current[chat_id] = session_id
             self._prune_locked()
         record.task = self.loop.create_task(self._run(record, host, prompt, resume))
         return record.to_dict()
@@ -181,6 +183,30 @@ class SessionManager:
         if not include_done:
             records = [item for item in records if item.state == "running"]
         return [item.to_dict() for item in sorted(records, key=lambda r: r.started_at)]
+
+    def current(self, chat_id: str) -> dict[str, Any] | None:
+        """The chat's current session: last started/resumed, or /switch target."""
+        with self._lock:
+            record_id = self._current.get(chat_id)
+            if record_id:
+                record = self._records.get(record_id)
+                if record is not None:
+                    return record.to_dict()
+            candidates = [
+                item for item in self._records.values() if item.chat_id == chat_id
+            ]
+        if not candidates:
+            return None
+        latest = max(candidates, key=lambda item: item.started_at)
+        return latest.to_dict()
+
+    def set_current(self, chat_id: str, session_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            record = self._records.get(str(session_id))
+            if record is None or record.chat_id != chat_id:
+                return None
+            self._current[chat_id] = record.id
+            return record.to_dict()
 
     def get(self, session_id: str) -> dict[str, Any] | None:
         with self._lock:
