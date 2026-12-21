@@ -94,6 +94,12 @@ def session_label(session: dict[str, Any]) -> str:
     return f"{name} · {key}" if key else name
 
 
+def will_queue(session: dict[str, Any]) -> bool:
+    """True when the session is not idle, so the message waits in its queue."""
+    status = str(session.get("status") or "").strip().lower()
+    return bool(status) and status != "idle"
+
+
 def session_description(session: dict[str, Any]) -> str:
     status = str(session.get("status") or "").strip()
     status_text = STATUS_LABELS.get(status, status or "未知")

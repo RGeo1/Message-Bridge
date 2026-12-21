@@ -501,13 +501,19 @@ def make_action_handler(
                         "ok": False,
                         "toast": {"type": "error", "content": f"发送失败：{exc}"},
                     }
+                busy = peer_session.will_queue(session)
                 store.finish(existing.id, "done")
-                send_notice(f"已发送到本地会话（{label}）")
+                notice = f"已发送到本地会话（{label}）"
+                detail = f"已发送到 {label}"
+                if busy:
+                    notice += "；会话正在执行，消息已排队"
+                    detail += "（会话正在执行，消息已排队）"
+                send_notice(notice)
                 return {
                     "ok": True,
                     "toast": {"type": "success", "content": f"已发送到 {label}"},
                     "update": done_card(
-                        Path(project_name).name, "会话", "已回答", f"已发送到 {label}"
+                        Path(project_name).name, "会话", "已回答", detail
                     ),
                 }
             if existing.kind == "multi_question" and (
