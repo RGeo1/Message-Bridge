@@ -279,10 +279,17 @@ def make_message_handler(
                     reply(chat_id, f"注入失败：{exc}")
                     return
                 if peer_session.will_queue(session):
+                    status = str(session.get("status") or "").strip().lower()
+                    if status == "busy":
+                        note = "它正在执行当前任务，消息已排队，等这一轮结束后处理。"
+                    else:
+                        note = (
+                            "它当前不是空闲状态（终端/等待输入），"
+                            "消息可能不会立即处理。"
+                        )
                     reply(
                         chat_id,
-                        f"已发送到本地会话（{label}）。它正在执行当前任务，"
-                        "消息已排队，等这一轮结束后处理。\n"
+                        f"已发送到本地会话（{label}）。{note}\n"
                         "若你在电脑前、想立即得到答复，可用 Claude Code 的 "
                         "`/btw <问题>` 旁问（不打断当前任务）。",
                     )

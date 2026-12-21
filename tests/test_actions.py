@@ -349,6 +349,64 @@ def test_takeover_confirm_resumes_same_session(tmp_path: Path, monkeypatch):
     assert manager.calls == [(bound, "继续", "sess-1")]
 
 
+def test_takeover_validates_before_killing(tmp_path: Path, monkeypatch):
+    project = tmp_path / "demo"
+    project.mkdir()
+    config = Config(
+        "app",
+        "secret",
+        tmp_path,
+        project_chats={},
+        allowed_open_ids={"ou_ok"},
+        bindings_path=tmp_path / "bindings.json",
+    )
+    bound = config.bind_project("oc_1", str(project))
+    store = PendingStore(tmp_path / "pending.json")
+    pending = store.create(
+        "takeover",
+        "takeover",
+        "oc_1",
+        {
+            "task": "继续",
+            "project": bound,
+            "pid": 42,
+            "session_id": "sess-1",
+            "label": "会话A",
+        },
+        60,
+    )
+    calls: list[int] = []
+    monkeypatch.setattr(
+        main_module.peer_session,
+        "list_sessions",
+        lambda p: [
+            {"pid": 42, "sessionId": "sess-1", "name": "A", "status": "idle"}
+        ],
+    )
+    monkeypatch.setattr(
+        main_module.peer_session,
+        "terminate",
+        lambda pid, timeout_s=10.0: calls.append(pid) or True,
+    )
+    handler = make_action_handler(
+        config,
+        PendingBroker(store),
+        store,
+        EventDeduper(tmp_path / "dedupe.json"),
+        manager_holder={},
+    )
+    result = handler(
+        {"pending_id": pending.id, "choice": "confirm"},
+        "ou_ok",
+        "ev-takeover-2",
+        "oc_1",
+        "msg",
+        {},
+    )
+    assert result["ok"] is False
+    assert calls == []
+
+
 def test_setup_form_reports_invalid_path(tmp_path: Path):
     config = Config(
         "app",
