@@ -92,6 +92,7 @@ claude --continue
 | `/run <任务>` | 开新会话执行任务（`--new`/`--force` 强制新建） |
 | `/say <文字>` | 注入当前本地会话继续执行；有多个会话时先发卡选择目标；目标忙碌时会提示消息已排队（实验性） |
 | `/takeover <任务>` | 结束空闲的本地会话进程，由 bridge 接管**同一对话**继续执行（本地窗口会关闭） |
+| `/continue <短 id> <任务>` | 继续一个已完成的 bridge 会话（同一对话上下文），用于多轮远程对话 |
 | `/sessions` | 列出本群会话 |
 | `/stop <短 id>` | 停止会话；卡片上也有停止按钮 |
 | `/progress` | 进度策略：`auto/off/milestones/interval`、`style`、`reset` |

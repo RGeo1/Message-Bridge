@@ -38,6 +38,7 @@ def _card_text(card: dict) -> str:
 class FakeManager:
     def __init__(self):
         self.submitted: list[tuple[str, str]] = []
+        self.resumed: list[str] = []
         self.records: list[dict] = []
         self.stopped: list[str] = []
         self.stop_error: str | None = None
@@ -52,8 +53,16 @@ class FakeManager:
             "state": "stopped",
         }
 
-    def submit(self, project: str, task: str) -> dict:
+    def submit(
+        self,
+        project: str,
+        task: str,
+        permission_mode: str = "default",
+        resume: str | None = None,
+    ) -> dict:
         self.submitted.append((project, task))
+        if resume:
+            self.resumed.append(resume)
         return {
             "id": "abcd1234efgh",
             "display_name": "demo · abcd",
@@ -379,6 +388,51 @@ def test_takeover_multiple_sessions_requires_pid(tmp_path: Path, monkeypatch):
     _, _, transport, handler = _setup(tmp_path, broker=_FakeTakeoverBroker())
     handler(_payload(content=json.dumps({"text": "@_user_1 /takeover 继续"})))
     assert "--pid" in transport.sent[0][1]
+
+
+def test_continue_resumes_finished_session(tmp_path: Path):
+    project, manager, transport, handler = _setup(tmp_path)
+    manager.records = [
+        {
+            "id": "abcd1234efgh",
+            "chat_id": "oc_1",
+            "state": "done",
+            "session_id": "sess-9",
+            "project": str(project),
+            "display_name": "demo · abcd",
+        }
+    ]
+    handler(
+        _payload(content=json.dumps({"text": "@_user_1 /continue abcd1234 继续任务"}))
+    )
+    assert manager.submitted == [(str(project), "继续任务")]
+    assert manager.resumed == ["sess-9"]
+    assert "已继续会话" in transport.sent[0][1]
+
+
+def test_continue_refuses_running_session(tmp_path: Path):
+    project, manager, transport, handler = _setup(tmp_path)
+    manager.records = [
+        {
+            "id": "abcd1234efgh",
+            "chat_id": "oc_1",
+            "state": "running",
+            "session_id": "sess-9",
+            "project": str(project),
+        }
+    ]
+    handler(
+        _payload(content=json.dumps({"text": "@_user_1 /continue abcd1234 继续任务"}))
+    )
+    assert manager.submitted == []
+    assert "仍在执行" in transport.sent[0][1]
+
+
+def test_continue_requires_short_id_and_task(tmp_path: Path):
+    _, manager, transport, handler = _setup(tmp_path)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /continue"})))
+    assert "用法" in transport.sent[0][1]
+    assert manager.submitted == []
 
 
 def test_say_without_text_shows_usage(tmp_path: Path):
