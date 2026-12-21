@@ -248,14 +248,14 @@ def test_say_target_delivers_to_chosen_session(tmp_path: Path, monkeypatch):
         "say_target",
         "say",
         "oc_1",
-        {"text": "继续", "project": bound, "candidates": [{"key": "k1"}]},
+        {"text": "继续", "project": bound, "candidates": [{"key": "pid:1"}]},
         60,
     )
     monkeypatch.setattr(
         main_module.peer_session,
         "list_sessions",
         lambda project: [
-            {"sessionId": "k1", "name": "会话A", "status": "idle"}
+            {"pid": 1, "sessionId": "k1", "name": "会话A", "status": "idle"}
         ],
     )
     monkeypatch.setattr(
@@ -266,7 +266,7 @@ def test_say_target_delivers_to_chosen_session(tmp_path: Path, monkeypatch):
     )
 
     result = handler(
-        {"pending_id": pending.id, "choice": "say:k1"},
+        {"pending_id": pending.id, "choice": "say:pid:1"},
         "ou_ok",
         "ev-say",
         "oc_1",

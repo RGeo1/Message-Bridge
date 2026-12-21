@@ -85,13 +85,25 @@ def _ago(stamp: Any) -> str:
 
 
 def session_key(session: dict[str, Any]) -> str:
-    return str(session.get("sessionId") or session.get("pid") or "")
+    """Stable identity for a running process: pid, not sessionId.
+
+    Two processes can continue the same conversation (same sessionId) in
+    different terminals; only the pid tells them apart.
+    """
+    pid = session.get("pid")
+    if pid not in (None, ""):
+        return f"pid:{pid}"
+    return str(session.get("sessionId") or "")
 
 
 def session_label(session: dict[str, Any]) -> str:
     name = str(session.get("name") or "").strip() or "未命名会话"
-    key = session_key(session)[:8]
-    return f"{name} · {key}" if key else name
+    sid = str(session.get("sessionId") or "")[:8]
+    pid = session.get("pid")
+    suffix = f" · {sid}" if sid else ""
+    if pid not in (None, ""):
+        suffix += f" · pid{pid}"
+    return f"{name}{suffix}"
 
 
 def will_queue(session: dict[str, Any]) -> bool:

@@ -16,6 +16,14 @@
 - 多会话选择卡点击投递：同样在通知与完成卡里注明「会话正在执行，消息已排队」。
 - 测试：忙碌会话回复包含「正在执行」「排队」；`pytest -q` → 262 passed。
 
+## 补充（2026-12-21）：提示 `/btw` 旁问
+
+Claude Code 的 `/btw <问题>` 是本地 TUI 的侧边会话：不打断当前任务、可读文件，
+回答在主对话继续时回来。它明确不支持远程连接（二进制字符串
+"The remote connection doesn't support side questions"），bridge 无法代替发起。
+
+因此忙碌回复追加一行：若在电脑前，可用 `/btw` 立即旁问；远程消息仍排队。
+
 ## 边界
 
 - 状态来自 `~/.claude/sessions/<pid>.json`，是 Claude Code 自己维护的；

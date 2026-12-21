@@ -110,7 +110,8 @@
 - **README 精简（2026-12-19）**：重写为「安装 → 建应用 → init → 绑定并一键开启 → 重启会话 → 日常使用」的顺序手册，约 170 行；历史方案与细节仍见 PLAND/design/record。
 - **`/say` 多会话选择（2026-12-19，PR #33 已合并）**：同一项目 ≥2 个活跃本地会话时先发选择卡（名称/状态/最近活动，编号对应按钮），点击后投递；单会话保持直接发送；258 tests。记录见 `docs/record/2026-12-19-say-multi-session.md`。
 - **破坏性命令远程确认（2026-12-19，PR #34 已合并）**：remote 模式关闭 gstack `destructive_guard`（local 恢复），由 bridge PreToolUse 匹配 `git push --force/--delete`、`reset --hard`、`rm -rf`、`Remove-Item -Recurse -Force` 等并发飞书卡（auto 模式也生效）；261 tests。记录见 `docs/record/2026-12-19-destructive-remote.md`。
-- **`/say` 忙碌提示（2026-12-21，PR #35 已合并）**：投递时检查会话状态，非 idle（执行中/终端/等待）时明确回复「消息已排队，等当前任务结束后处理」；选择卡投递同样提示；262 tests。记录见 `docs/record/2026-12-21-say-busy-notice.md`。
+- **`/say` 忙碌提示（2026-12-21，PR #35 已合并）**：投递时检查会话状态，非 idle（执行中/终端/等待）时明确回复「消息已排队，等当前任务结束后处理」，并提示电脑前可用 `/btw` 旁问；选择卡投递同样提示；263 tests。记录见 `docs/record/2026-12-21-say-busy-notice.md`。
+- **`/say` 会话标识改 pid（2026-12-21，待提交）**：同一会话被两个进程 `claude -c` 续开时 sessionId 相同，选择卡会指错进程；改为按 pid 标识，标签追加 pid；263 tests。
 - **下一步（按需）**：0.5.0 多 IM / 0.6.0 多 agent；多 IM 暂不开发；无紧急任务。
 - 安装：GitHub Release 的 `feishu_develop_bridge-0.4.1-py3-none-any.whl`，需要 Python 3.14+。
 - 关键记录：`docs/record/2026-12-16-in-chat-onboarding.md`；`2026-12-15-help-discovery.md`；`2026-12-15-card-v2-ui.md`。

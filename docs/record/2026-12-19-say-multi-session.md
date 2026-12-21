@@ -25,6 +25,15 @@
 - 测试：列表排序、标签/描述、单会话直投、多会话发卡、点击投递；
   `pytest -q` → 258 passed。
 
+## 补充（2026-12-21）：按 pid 标识会话
+
+发现同一会话可以在两个终端被 `claude -c` 同时续开（sessionId 相同、pid 不同），
+原先用 sessionId 作为选择卡标识会把两个按钮指向同一记录。现改为：
+
+- `session_key` 返回 `pid:<pid>`（无 pid 时回退 sessionId）
+- 会话标签追加 pid，同名同 id 的会话也能区分
+- 回归测试：同 sessionId、不同 pid 得到不同 key
+
 ## 边界
 
 - 只列出 `kind=interactive` 且项目目录匹配的会话；后台会话不参与。
