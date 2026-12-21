@@ -272,12 +272,20 @@ def make_message_handler(
                 reply(chat_id, "注入失败：该项目没有活跃的本地 Claude 会话")
                 return
             if len(sessions) == 1 or broker is None:
+                session = sessions[0]
                 try:
-                    label = peer_session.deliver_to(sessions[0], text)
+                    label = peer_session.deliver_to(session, text)
                 except peer_session.PeerError as exc:
                     reply(chat_id, f"注入失败：{exc}")
                     return
-                reply(chat_id, f"已发送到本地会话（{label}），等待它继续执行。")
+                if peer_session.will_queue(session):
+                    reply(
+                        chat_id,
+                        f"已发送到本地会话（{label}）。它正在执行当前任务，"
+                        "消息已排队，等这一轮结束后处理。",
+                    )
+                else:
+                    reply(chat_id, f"已发送到本地会话（{label}），等待它继续执行。")
                 return
             candidates = [
                 {

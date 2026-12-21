@@ -6,6 +6,12 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- `/say` now tells you when the target session is not idle: the reply says the
+  message is queued and will be handled after the current turn (previously it
+  looked delivered with no response).
+
+### Added
+
 - Remote mode owns destructive-command confirmation: `remote on` / `mode remote`
   (and the binding card's one-tap enable) switch gstack's `destructive_guard`
   off, and local mode turns it back on. The bridge's PreToolUse hook matches

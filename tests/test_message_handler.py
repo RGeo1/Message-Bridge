@@ -278,6 +278,25 @@ def test_say_single_session_delivers_directly(tmp_path: Path, monkeypatch):
     assert "会话A" in transport.sent[0][1]
 
 
+def test_say_busy_session_reports_queue(tmp_path: Path, monkeypatch):
+    import bridge.message_handler as mh
+
+    monkeypatch.setattr(
+        mh.peer_session,
+        "list_sessions",
+        lambda project: [
+            {"sessionId": "aaaa1111-0000", "name": "会话A", "status": "busy"}
+        ],
+    )
+    monkeypatch.setattr(
+        mh.peer_session, "deliver_to", lambda session, text: "会话A · aaaa1111"
+    )
+    _, _, transport, handler = _setup(tmp_path)
+    handler(_payload(content=json.dumps({"text": "@_user_1 /say 继续"})))
+    assert "正在执行" in transport.sent[0][1]
+    assert "排队" in transport.sent[0][1]
+
+
 def test_say_multiple_sessions_sends_choice_card(tmp_path: Path, monkeypatch):
     import bridge.message_handler as mh
 
