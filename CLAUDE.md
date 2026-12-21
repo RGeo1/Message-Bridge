@@ -54,6 +54,8 @@
 
 **破坏性命令远程确认（2026-12-19，PR #34 已合并）**：remote 模式关闭 gstack `destructive_guard` 并由 bridge 发飞书确认卡（local 恢复守卫）；261 tests。记录见 `docs/record/2026-12-19-destructive-remote.md`。
 
+**`/say` 忙碌提示（2026-12-21，PR #35 已合并）**：目标会话非 idle 时明确回复「消息已排队，等当前任务结束后处理」；262 tests。记录见 `docs/record/2026-12-21-say-busy-notice.md`。
+
 **下一步（按需）：0.5.0 多 IM（暂不开发）/ 0.6.0 多 agent**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。

@@ -1,5 +1,7 @@
 # 2026-12-21 `/say` 目标忙碌提示
 
+- 分支：`feat/say-busy-notice` → PR #35 → main `6b2af16`（已合并，CI green）
+
 ## 现象
 
 本地会话正在执行时从飞书发 `/say`，bridge 立即回「已发送」，但本地没有任何
