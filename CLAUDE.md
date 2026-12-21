@@ -60,6 +60,8 @@
 
 **`/takeover` 接管同一对话（2026-12-21，PR #37 已合并）**：空闲本地会话确认后结束进程，bridge 用 `resume=<session-id>` 托管同一对话，权限/计划走飞书卡；MCP 入口改为 `-m bridge.mcp_server`（6.5s→1.6s，修复握手超时）；268 tests。记录见 `docs/record/2026-12-21-takeover.md`。
 
+**`/continue` 继续已结束会话（2026-12-21，PR #38 已合并）**：按短 id 恢复本群已结束的 bridge 会话（同一对话），执行中拒绝；271 tests。形成 `/takeover → 执行 → /continue → 本地接回` 的完整闭环。记录见 `docs/record/2026-12-21-takeover.md`。
+
 **下一步（按需）：0.5.0 多 IM（暂不开发）/ 0.6.0 多 agent**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。
