@@ -62,6 +62,8 @@
 
 **`/continue` 继续已结束会话（2026-12-21，PR #38 已合并）**：按短 id 恢复本群已结束的 bridge 会话（同一对话），执行中拒绝；271 tests。形成 `/takeover → 执行 → /continue → 本地接回` 的完整闭环。记录见 `docs/record/2026-12-21-takeover.md`。
 
+**当前会话模型与完整上下文（2026-12-21，PR #39 已合并）**：每个群有当前会话，`/continue <任务>` 免 id（`/c`）、`/switch <序号>`、`/sessions` 双段、`/stop` 默认当前；context 上限 3000 字符并要求完整方案；276 tests。记录见 `docs/record/2026-12-21-session-ux.md`。
+
 **下一步（按需）：0.5.0 多 IM（暂不开发）/ 0.6.0 多 agent**。详见 `docs/PLAND.md` 4.1。
 
 C0 已通过（2026-12-13）：自建应用 + 长连接可接收 `card.action.trigger` 回调，回调含操作人 `open_id`，白名单校验有效。记录见 `docs/record/2026-12-13-c0.md`。

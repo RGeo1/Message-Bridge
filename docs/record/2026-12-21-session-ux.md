@@ -1,5 +1,7 @@
 # 2026-12-21 远程会话交互重设计：当前会话
 
+- 分支：`feat/session-ux` → PR #39 → main `02eb1f8`（已合并，CI green）
+
 ## 背景
 
 `/continue` 必须带随机 id、`/sessions` 只列托管会话（显示"本群暂无会话"）、
